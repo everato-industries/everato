@@ -364,3 +364,19 @@ func (q *Queries) GetAllAdmins(ctx context.Context) ([]GetAllAdminsRow, error) {
 	}
 	return items, nil
 }
+
+const updateSuperUserPassword = `-- name: UpdateSuperUserPassword :exec
+UPDATE super_users
+SET password = $2, updated_at = NOW()
+WHERE email = $1
+`
+
+type UpdateSuperUserPasswordParams struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (q *Queries) UpdateSuperUserPassword(ctx context.Context, arg UpdateSuperUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, updateSuperUserPassword, arg.Email, arg.Password)
+	return err
+}

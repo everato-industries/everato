@@ -254,7 +254,7 @@ export default function EventDetailPage() {
         return (
             <Layout>
                 <div className="mx-auto px-4 sm:px-6 lg:px-8 py-12 max-w-7xl text-center">
-                    <h1 className="mb-4 font-bold text-black text-2xl">
+                    <h1 className="mb-4 font-bold text-stone-900 text-2xl">
                         Event Not Found
                     </h1>
                     <p className="mb-6 text-gray-600">
@@ -276,18 +276,18 @@ export default function EventDetailPage() {
                 <nav className="mb-8">
                     <ol className="flex items-center space-x-2 text-gray-500 text-sm">
                         <li>
-                            <Link to="/" className="hover:text-black">
+                            <Link to="/" className="hover:text-stone-900">
                                 Home
                             </Link>
                         </li>
                         <li>/</li>
                         <li>
-                            <Link to="/events" className="hover:text-black">
+                            <Link to="/events" className="hover:text-stone-900">
                                 Events
                             </Link>
                         </li>
                         <li>/</li>
-                        <li className="text-black">{event.title}</li>
+                        <li className="text-stone-900">{event.title}</li>
                     </ol>
                 </nav>
 
@@ -311,7 +311,7 @@ export default function EventDetailPage() {
                                 </span>
                             </div>
 
-                            <h1 className="mb-4 font-bold text-black text-4xl">
+                            <h1 className="mb-4 font-bold text-stone-900 text-4xl">
                                 {event.title}
                             </h1>
 
@@ -319,7 +319,7 @@ export default function EventDetailPage() {
                                 {(event.tags || []).map((tag) => (
                                     <span
                                         key={tag}
-                                        className="bg-black px-2 py-1 text-white text-xs"
+                                        className="bg-emerald-900 px-2 py-1 text-white text-xs"
                                     >
                                         {tag}
                                     </span>
@@ -328,7 +328,7 @@ export default function EventDetailPage() {
 
                             <div className="gap-6 grid grid-cols-1 md:grid-cols-2 mb-8">
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-black">
+                                    <h3 className="mb-2 font-semibold text-stone-900">
                                         📅 Date & Time
                                     </h3>
                                     <p className="text-gray-600">
@@ -343,7 +343,7 @@ export default function EventDetailPage() {
                                     </p>
                                 </div>
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-black">
+                                    <h3 className="mb-2 font-semibold text-stone-900">
                                         📍 Location
                                     </h3>
                                     <p className="text-gray-600">
@@ -362,7 +362,7 @@ export default function EventDetailPage() {
                                     )}
                                 </div>
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-black">
+                                    <h3 className="mb-2 font-semibold text-stone-900">
                                         👤 Organizer
                                     </h3>
                                     <p className="text-gray-600">
@@ -382,7 +382,7 @@ export default function EventDetailPage() {
                                     )}
                                 </div>
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-black">
+                                    <h3 className="mb-2 font-semibold text-stone-900">
                                         🎫 Availability
                                     </h3>
                                     <p className="text-gray-600">
@@ -396,7 +396,7 @@ export default function EventDetailPage() {
                             {event.ticket_types &&
                                 event.ticket_types.length > 0 && (
                                 <div className="mb-8">
-                                    <h3 className="mb-4 font-bold text-black text-2xl">
+                                    <h3 className="mb-4 font-bold text-stone-900 text-2xl">
                                         🎫 Select Tickets
                                     </h3>
                                     <div className="space-y-4">
@@ -462,13 +462,13 @@ export default function EventDetailPage() {
                                                                                 );
                                                                             }
                                                                         }}
-                                                                        className="bg-white disabled:opacity-50 border-2 border-gray-300 focus:border-black rounded focus:ring-2 focus:ring-black w-5 h-5 text-black accent-black disabled:cursor-not-allowed"
+                                                                        className="bg-white disabled:opacity-50 border-2 border-gray-300 focus:border-emerald-800 rounded focus:ring-2 focus:ring-black w-5 h-5 text-stone-900 accent-black disabled:cursor-not-allowed"
                                                                         disabled={maxQuantity ===
                                                                             0}
                                                                     />
                                                                     <label
                                                                         htmlFor={`ticket-${ticketType.id}`}
-                                                                        className="font-semibold text-black text-lg cursor-pointer"
+                                                                        className="font-semibold text-stone-900 text-lg cursor-pointer"
                                                                     >
                                                                         {ticketType
                                                                             .name}
@@ -482,7 +482,7 @@ export default function EventDetailPage() {
                                                                 </p>
                                                             </div>
                                                             <div className="text-right">
-                                                                <div className="font-bold text-black text-xl">
+                                                                <div className="font-bold text-stone-900 text-xl">
                                                                     ${ticketType
                                                                         .price
                                                                         .toFixed(
@@ -514,7 +514,7 @@ export default function EventDetailPage() {
                                                                                 )}
                                                                             disabled={currentQuantity <=
                                                                                 1}
-                                                                            className="flex justify-center items-center bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 w-8 h-8 font-semibold text-black transition-colors disabled:cursor-not-allowed"
+                                                                            className="flex justify-center items-center bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 w-8 h-8 font-semibold text-stone-900 transition-colors disabled:cursor-not-allowed"
                                                                         >
                                                                             -
                                                                         </button>
@@ -536,7 +536,7 @@ export default function EventDetailPage() {
                                                                                 )}
                                                                             disabled={currentQuantity >=
                                                                                 maxQuantity}
-                                                                            className="flex justify-center items-center bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 w-8 h-8 font-semibold text-black transition-colors disabled:cursor-not-allowed"
+                                                                            className="flex justify-center items-center bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 w-8 h-8 font-semibold text-stone-900 transition-colors disabled:cursor-not-allowed"
                                                                         >
                                                                             +
                                                                         </button>
@@ -611,7 +611,7 @@ export default function EventDetailPage() {
                             {isAuthenticated && event.coupons &&
                                 event.coupons.length > 0 && (
                                 <div className="mb-8">
-                                    <h3 className="mb-4 font-bold text-black text-2xl">
+                                    <h3 className="mb-4 font-bold text-stone-900 text-2xl">
                                         🎟️ Available Coupons
                                     </h3>
                                     <div className="space-y-4">
@@ -699,7 +699,7 @@ export default function EventDetailPage() {
                             )}
 
                             <div>
-                                <h3 className="mb-4 font-bold text-black text-2xl">
+                                <h3 className="mb-4 font-bold text-stone-900 text-2xl">
                                     About This Event
                                 </h3>
                                 <div className="max-w-none prose prose-gray">
@@ -726,7 +726,7 @@ export default function EventDetailPage() {
                                     {ticketSelection.selectedTickets.length > 0
                                         ? (
                                             <div>
-                                                <div className="mb-2 font-bold text-black text-2xl">
+                                                <div className="mb-2 font-bold text-stone-900 text-2xl">
                                                     Total: ${ticketSelection
                                                         .totalPrice.toFixed(2)}
                                                 </div>
@@ -753,7 +753,7 @@ export default function EventDetailPage() {
                                         )
                                         : (
                                             <div>
-                                                <div className="mb-2 font-bold text-black text-3xl">
+                                                <div className="mb-2 font-bold text-stone-900 text-3xl">
                                                     Select Tickets
                                                 </div>
                                                 <div className="text-gray-600">
@@ -766,7 +766,7 @@ export default function EventDetailPage() {
 
                                 {ticketSelection.selectedTickets.length > 0 && (
                                     <div className="space-y-3 mb-6">
-                                        <h4 className="font-semibold text-black text-sm">
+                                        <h4 className="font-semibold text-stone-900 text-sm">
                                             Selected Tickets:
                                         </h4>
                                         {ticketSelection.selectedTickets.map(
@@ -784,7 +784,7 @@ export default function EventDetailPage() {
                                                         className="flex justify-between items-center bg-gray-50 p-3 rounded"
                                                     >
                                                         <div>
-                                                            <div className="font-medium text-black">
+                                                            <div className="font-medium text-stone-900">
                                                                 {ticketType
                                                                     ?.name}
                                                             </div>
@@ -798,7 +798,7 @@ export default function EventDetailPage() {
                                                                     .toFixed(2)}
                                                             </div>
                                                         </div>
-                                                        <div className="font-semibold text-black">
+                                                        <div className="font-semibold text-stone-900">
                                                             ${(selectedTicket
                                                                 .quantity *
                                                                 selectedTicket
@@ -851,7 +851,7 @@ export default function EventDetailPage() {
 
                             {/* Share Event */}
                             <div className="mt-6 card">
-                                <h3 className="mb-4 font-semibold text-black">
+                                <h3 className="mb-4 font-semibold text-stone-900">
                                     Share This Event
                                 </h3>
                                 <div className="flex space-x-3">
@@ -907,11 +907,11 @@ export default function EventDetailPage() {
                     onClick={() => setShowBookingModal(false)}
                 >
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h2 className="mb-4 font-bold text-black text-2xl">
+                        <h2 className="mb-4 font-bold text-stone-900 text-2xl">
                             Complete Your Booking
                         </h2>
                         <div className="mb-6">
-                            <h3 className="mb-2 font-semibold text-black">
+                            <h3 className="mb-2 font-semibold text-stone-900">
                                 {event.title}
                             </h3>
                             <p className="mb-2 text-gray-600">

@@ -118,7 +118,6 @@ func (s *Server) initializeRoutes() {
 	// Route Group: Payments
 	// Multi-provider payments (Razorpay, Stripe, Cashfree)
 	api.NewPaymentHandler(s.Cfg).RegisterRoutes(apivx)
-
 	// --------------------------------------------------------------
 	// @TODO: User routes - User profile, management, etc.
 	// --------------------------------------------------------------

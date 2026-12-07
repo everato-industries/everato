@@ -37,7 +37,7 @@ interface AuthContextType {
 // ─── Storage helpers ──────────────────────────────────────────────────────────
 
 const TOKEN_KEY = "everato_user_token";
-const USER_KEY = "everato_user_data";
+const USER_KEY = "everato_user_info";
 
 function persistAuth(token: string, user: User) {
     localStorage.setItem(TOKEN_KEY, token);

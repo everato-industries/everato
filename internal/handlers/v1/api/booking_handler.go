@@ -101,9 +101,18 @@ func (h *BookingHandler) RegisterRoutes(router *mux.Router) {
 
 	// Register protected route handlers (authenticated users only)
 	protected.HandleFunc("/create", h.CreateBooking).Methods(http.MethodPost)
+	protected.HandleFunc("/tickets/me", h.GetMyTickets).Methods(http.MethodGet)
 	protected.HandleFunc("/user/{userId}", h.GetUserBookings).Methods(http.MethodGet)
+	protected.HandleFunc("/{bookingId}/confirm", h.ConfirmBooking).Methods(http.MethodPost)
 	protected.HandleFunc("/{bookingId}", h.GetBookingDetails).Methods(http.MethodGet)
 	protected.HandleFunc("/{bookingId}", h.CancelBooking).Methods(http.MethodDelete)
+
+	// Admin-only booking & check-in routes
+	adminGuard := middlewares.NewAdminMiddleware(h.Repo, h.Conn, false)
+	adminProtected := bookings.NewRoute().Subrouter()
+	adminProtected.Use(adminGuard.Guard)
+	adminProtected.HandleFunc("/event/{eventId}", h.GetEventBookings).Methods(http.MethodGet)
+	adminProtected.HandleFunc("/checkin", h.CheckInTicket).Methods(http.MethodPost)
 }
 
 // CreateBooking handles requests to create a new booking.
@@ -264,4 +273,44 @@ func (h *BookingHandler) CheckAvailability(w http.ResponseWriter, r *http.Reques
 
 	// Delegate to the service layer
 	booking.CheckAvailability(wr, h.Repo, h.Conn)
+}
+
+// ConfirmBooking confirms a booking and generates tickets with QR codes.
+func (h *BookingHandler) ConfirmBooking(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"message": "BAD_GATEWAY, No database connection, Oops!"})
+		return
+	}
+	booking.ConfirmBooking(wr, h.Repo, h.Conn)
+}
+
+// GetMyTickets returns all active tickets for the authenticated user.
+func (h *BookingHandler) GetMyTickets(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"message": "BAD_GATEWAY, No database connection, Oops!"})
+		return
+	}
+	booking.GetMyTickets(wr, h.Repo)
+}
+
+// GetEventBookings returns all bookings and check-in stats for an event (admin only).
+func (h *BookingHandler) GetEventBookings(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"message": "BAD_GATEWAY, No database connection, Oops!"})
+		return
+	}
+	booking.GetEventBookings(wr, h.Repo)
+}
+
+// CheckInTicket validates a ticket code/QR and marks it as checked in (admin only).
+func (h *BookingHandler) CheckInTicket(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"message": "BAD_GATEWAY, No database connection, Oops!"})
+		return
+	}
+	booking.CheckInTicket(wr, h.Repo)
 }

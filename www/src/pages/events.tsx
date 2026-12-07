@@ -20,30 +20,16 @@ export default function EventsPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
 
-    const eventsPerPage = 6;
+    const eventsPerPage = 9;
 
     useEffect(() => {
         const fetchEvents = async () => {
             try {
                 setLoading(true);
-
-                // Calculate offset for pagination
                 const offset = (currentPage - 1) * eventsPerPage;
-
-                // Fetch events from API
                 const response = await eventAPI.getAllEvents(
                     eventsPerPage,
                     offset,
-                );
-
-                console.log("API Response:", response.data); // Debug log
-                console.log(
-                    "Current page:",
-                    currentPage,
-                    "Offset:",
-                    offset,
-                    "Limit:",
-                    eventsPerPage,
                 );
 
                 if (response.data && response.data.data) {
@@ -51,40 +37,32 @@ export default function EventsPage() {
                         Array.isArray(response.data.data)
                             ? response.data.data
                             : [];
-
-                    // Get total count from API response
                     const totalFromAPI =
                         response.data.pagination?.total_count || 0;
 
-                    // Apply client-side filters for search query
                     let filteredEvents = fetchedEvents;
-
                     if (searchQuery) {
-                        filteredEvents = filteredEvents.filter((event) =>
-                            event.title.toLowerCase().includes(
-                                searchQuery.toLowerCase(),
-                            ) ||
-                            event.description.toLowerCase().includes(
-                                searchQuery.toLowerCase(),
-                            )
+                        const q = searchQuery.toLowerCase();
+                        filteredEvents = filteredEvents.filter(
+                            (event) =>
+                                event.title.toLowerCase().includes(q) ||
+                                event.description.toLowerCase().includes(q) ||
+                                (event.category || "").toLowerCase().includes(q),
                         );
-                        // For search, use filtered count since we're searching on client side
                         setTotalEvents(filteredEvents.length);
                     } else {
-                        // For normal pagination, use server count
                         setTotalEvents(totalFromAPI);
-                        console.log("Using server total count:", totalFromAPI);
                     }
 
-                    // Sort events
                     if (filters.sortBy === "title") {
                         filteredEvents.sort((a, b) =>
                             a.title.localeCompare(b.title)
                         );
                     } else {
-                        filteredEvents.sort((a, b) =>
-                            new Date(a.start_time).getTime() -
-                            new Date(b.start_time).getTime()
+                        filteredEvents.sort(
+                            (a, b) =>
+                                new Date(a.start_time).getTime() -
+                                new Date(b.start_time).getTime(),
                         );
                     }
 
@@ -106,14 +84,12 @@ export default function EventsPage() {
     }, [filters, searchQuery, currentPage, eventsPerPage]);
 
     const handleFilterChange = (key: keyof FilterOptions, value: string) => {
-        // Reset to page 1 when filters change
         setCurrentPage(1);
         setFilters((prev) => ({ ...prev, [key]: value }));
     };
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        // Reset to page 1 when searching
         setCurrentPage(1);
         if (searchQuery) {
             setSearchParams({ q: searchQuery });
@@ -122,289 +98,270 @@ export default function EventsPage() {
         }
     };
 
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString("en-US", {
-            weekday: "long",
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-        });
+    const formatDateParts = (dateString: string) => {
+        const d = new Date(dateString);
+        return {
+            month: d.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
+            day: d.toLocaleDateString("en-US", { day: "2-digit" }),
+            full: d.toLocaleDateString("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+            }),
+        };
     };
+
+    const totalPages = Math.max(1, Math.ceil(totalEvents / eventsPerPage));
 
     return (
         <Layout>
-            {/* Hero Section */}
-            <section className="bg-black py-16 text-white">
+            {/* Editorial Masthead */}
+            <section className="bg-forest-grid py-16 lg:py-20 text-[#faf8f5]">
                 <div className="mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
-                    <div className="text-center">
-                        <h1 className="mb-6 font-bold text-4xl md:text-6xl">
+                    <div className="mx-auto max-w-3xl text-center">
+                        <span className="font-mono font-semibold text-amber-400 text-xs uppercase tracking-widest">
+                            Box Office // Directory
+                        </span>
+                        <h1 className="mt-2 mb-4 font-display font-bold text-4xl sm:text-5xl lg:text-6xl">
                             Discover Events
                         </h1>
-                        <p className="mx-auto mb-8 max-w-2xl text-gray-300 text-xl">
-                            Find amazing events happening around you. From
-                            conferences to concerts, workshops to festivals -
-                            there's something for everyone.
+                        <p className="mb-8 text-[#b7c7be] text-lg">
+                            Conferences, concerts, workshops, and community
+                            gatherings—hosted and ticketed directly.
                         </p>
 
                         {/* Search Bar */}
                         <form
                             onSubmit={handleSearchSubmit}
-                            className="mx-auto mt-8 max-w-3xl"
+                            className="mx-auto max-w-2xl"
                         >
-                            <div className="flex bg-white/10 shadow-lg backdrop-blur-sm border-2 border-white/20 overflow-hidden">
+                            <div className="flex bg-[#faf8f5] shadow-xl p-1.5 border border-[#dfd9cf] rounded-2xl">
                                 <input
                                     type="text"
-                                    placeholder="Search events by title or description..."
-                                    className="flex-1 bg-transparent px-6 py-5 focus:outline-none text-white text-lg placeholder-gray-300"
+                                    placeholder="Search by title, topic, or description..."
+                                    className="flex-1 bg-transparent px-4 py-3 focus:outline-none text-stone-900 placeholder-stone-400 text-base"
                                     value={searchQuery}
                                     onChange={(e) =>
                                         setSearchQuery(e.target.value)}
                                 />
                                 <button
                                     type="submit"
-                                    className="bg-white hover:bg-gray-100 px-8 py-5 font-semibold text-black text-lg transition-colors duration-200"
+                                    className="px-6 py-3 text-sm btn-primary shrink-0"
                                 >
-                                    <span className="flex justify-between items-center gap-2">
-                                        <FaSearch />
-                                        <span>
-                                            Search
-                                        </span>
-                                    </span>
+                                    <FaSearch className="text-xs" />
+                                    <span>Search</span>
                                 </button>
                             </div>
                             {searchQuery && (
-                                <div className="mt-3 text-center">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setSearchQuery("");
-                                            setSearchParams({});
-                                        }}
-                                        className="text-white/80 hover:text-white text-sm underline"
-                                    >
-                                        Clear search
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchQuery("");
+                                        setSearchParams({});
+                                    }}
+                                    className="mt-3 font-mono text-amber-300 hover:text-amber-200 text-xs underline cursor-pointer"
+                                >
+                                    Clear search filter
+                                </button>
                             )}
                         </form>
                     </div>
                 </div>
             </section>
 
-            {/* Filters and Events */}
-            <section className="py-12">
+            {/* Filters and Events Grid */}
+            <section className="py-12 lg:py-16">
                 <div className="mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
-                    {/* Filters */}
-                    <div className="bg-gray-50 mb-8 card">
-                        <div className="flex md:flex-row flex-col md:justify-between md:items-center gap-4">
-                            <div className="flex-1">
-                                <label className="block mb-2 font-medium text-black text-sm">
-                                    Sort By
-                                </label>
-                                <select
-                                    className="px-3 py-2 border border-gray-300 focus:border-black focus:outline-none w-full"
-                                    value={filters.sortBy}
-                                    onChange={(e) =>
-                                        handleFilterChange(
-                                            "sortBy",
-                                            e.target.value,
-                                        )}
-                                >
-                                    <option value="date">Date</option>
-                                    <option value="title">Title</option>
-                                </select>
-                            </div>
-                            <div className="flex-1 self-end">
-                                <label className="block mb-2 font-medium text-black text-sm">
-                                    Results per page: {eventsPerPage}
-                                </label>
-                                <div className="text-gray-600 text-sm">
-                                    Showing {events.length} of {totalEvents}
-                                    {" "}
-                                    events
-                                </div>
-                            </div>
+                    {/* Controls Bar */}
+                    <div className="flex sm:flex-row flex-col justify-between sm:items-center gap-4 mb-10 pb-6 border-[#dfd9cf] border-b">
+                        <div>
+                            <h2 className="font-display font-bold text-stone-900 text-2xl">
+                                {loading
+                                    ? "Loading catalog..."
+                                    : `${totalEvents} Events Available`}
+                            </h2>
+                            <p className="font-mono text-stone-500 text-xs">
+                                Showing {events.length} on page {currentPage} of{" "}
+                                {totalPages}
+                            </p>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                            <select
+                                className="px-4 py-2.5 text-sm input-field w-auto"
+                                value={filters.sortBy}
+                                onChange={(e) =>
+                                    handleFilterChange("sortBy", e.target.value)}
+                            >
+                                <option value="date">Sort by Date</option>
+                                <option value="title">Sort by Title</option>
+                            </select>
+                            <Link
+                                to="/create-event"
+                                className="text-sm btn-secondary shrink-0"
+                            >
+                                + Host Event
+                            </Link>
                         </div>
                     </div>
 
-                    {/* Results Header */}
-                    <div className="flex justify-between items-center mb-8">
-                        <h2 className="font-bold text-black text-2xl">
-                            {loading
-                                ? "Loading..."
-                                : `${events.length} Events Found`}
-                        </h2>
-                        <Link
-                            to="/create-event"
-                            className="btn-primary"
-                        >
-                            Create Event
-                        </Link>
-                    </div>
-
-                    {/* Events Grid */}
+                    {/* Grid */}
                     {loading
                         ? (
-                            <div className="events-grid">
+                            <div className="gap-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
                                 {[1, 2, 3, 4, 5, 6].map((i) => (
-                                    <div key={i} className="event-card loading">
-                                        <div className="event-image">
-                                            <div className="bg-gray-200 h-full">
-                                            </div>
-                                        </div>
-                                        <div className="event-meta">
-                                            <div className="bg-gray-200 mb-2 h-4">
-                                            </div>
-                                            <div className="bg-gray-200 mb-2 w-3/4 h-4">
-                                            </div>
-                                        </div>
-                                        <div className="event-content">
-                                            <div className="bg-gray-200 w-1/2 h-4">
-                                            </div>
-                                        </div>
-                                        <div className="event-location"></div>
-                                        <div className="event-footer"></div>
-                                    </div>
+                                    <div
+                                        key={i}
+                                        className="bg-white border border-[#e7e2da] rounded-2xl h-80 animate-pulse"
+                                    />
                                 ))}
                             </div>
                         )
                         : events.length === 0
                         ? (
-                            <div className="py-12 text-center">
-                                <h3 className="mb-4 font-semibold text-black text-xl">
+                            <div className="py-16 text-center card">
+                                <h3 className="mb-2 font-display font-bold text-stone-900 text-2xl">
                                     No events found
                                 </h3>
-                                <p className="mb-6 text-gray-600">
-                                    Try adjusting your search criteria or
-                                    explore different categories.
+                                <p className="mb-6 text-stone-500 text-sm">
+                                    Try adjusting your search or create a new
+                                    event from the Host Console.
                                 </p>
-                                <Link
-                                    to="/create-event"
-                                    className="btn-primary"
-                                >
-                                    Create the First Event
+                                <Link to="/create-event" className="btn-primary">
+                                    Create an Event
                                 </Link>
                             </div>
                         )
                         : (
-                            <div className="events-grid">
-                                {events.map((event) => (
-                                    <article
-                                        key={event.id}
-                                        className="group cursor-pointer event-card"
-                                    >
-                                        <div className="event-image">
-                                            <div className="flex justify-center items-center bg-gray-100 h-full">
-                                                <span className="text-gray-400">
-                                                    Event Image
-                                                </span>
+                            <div className="gap-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                                {events.map((event) => {
+                                    const d = formatDateParts(event.start_time);
+                                    const booked = Math.max(
+                                        0,
+                                        event.total_seats -
+                                            event.available_seats,
+                                    );
+                                    const pct = event.total_seats > 0
+                                        ? Math.min(
+                                            100,
+                                            Math.round(
+                                                (booked / event.total_seats) *
+                                                    100,
+                                            ),
+                                        )
+                                        : 0;
+
+                                    return (
+                                        <article
+                                            key={event.id}
+                                            className="event-card"
+                                        >
+                                            {/* Card Header */}
+                                            <div className="bg-[#1b4332] p-6 text-[#faf8f5]">
+                                                <div className="flex justify-between items-start gap-3">
+                                                    <div className="bg-[#faf8f5] px-3 py-1.5 rounded-xl text-center shrink-0">
+                                                        <span className="block font-mono font-bold text-amber-700 text-[10px]">
+                                                            {d.month}
+                                                        </span>
+                                                        <span className="block font-display font-bold text-stone-900 text-xl leading-none">
+                                                            {d.day}
+                                                        </span>
+                                                    </div>
+                                                    <span className="bg-white/15 backdrop-blur-sm px-2.5 py-1 rounded-full font-mono text-[10px] uppercase tracking-wider">
+                                                        {event.status}
+                                                    </span>
+                                                </div>
+
+                                                <h3 className="mt-5 font-display font-bold text-2xl leading-snug">
+                                                    {event.title}
+                                                </h3>
+                                                <p className="mt-1 font-mono text-[#b7c7be] text-xs">
+                                                    {d.full}
+                                                </p>
                                             </div>
-                                        </div>
 
-                                        <div className="event-meta">
-                                            <span className="bg-gray-200 px-2 py-1 max-w-max text-gray-700 text-xs uppercase tracking-wide">
-                                                {event.status}
-                                            </span>
-                                            <span className="text-gray-500 text-sm">
-                                                {formatDate(event.start_time)}
-                                            </span>
-                                        </div>
+                                            {/* Card Body */}
+                                            <div className="flex flex-col flex-1 justify-between p-6">
+                                                <div>
+                                                    <p className="mb-5 text-stone-600 text-sm leading-relaxed line-clamp-3">
+                                                        {event.description}
+                                                    </p>
 
-                                        <div className="event-content">
-                                            <h3 className="font-semibold text-black group-hover:text-gray-700 text-xl transition-colors duration-200">
-                                                {event.title}
-                                            </h3>
-                                            <p className="text-gray-600">
-                                                {event.description}
-                                            </p>
-                                        </div>
+                                                    <div className="flex items-center gap-2 mb-5 text-stone-600 text-xs">
+                                                        <FaLocationPin className="text-amber-700 shrink-0" />
+                                                        <span className="truncate">
+                                                            {event.venue_name ||
+                                                                event.location ||
+                                                                "Online / TBA"}
+                                                        </span>
+                                                    </div>
+                                                </div>
 
-                                        <div className="event-location">
-                                            <span className="flex items-center gap-1 text-gray-500 text-sm">
-                                                <FaLocationPin />
-                                                <span>{event.location}</span>
-                                            </span>
-                                        </div>
+                                                <div className="pt-4 border-[#e7e2da] border-t">
+                                                    <div className="flex justify-between items-center mb-1.5 font-mono text-[11px] text-stone-500">
+                                                        <span>
+                                                            {event
+                                                                .available_seats}{" "}
+                                                            of{" "}
+                                                            {event.total_seats}{" "}
+                                                            seats left
+                                                        </span>
+                                                        <span>{pct}%</span>
+                                                    </div>
+                                                    <div className="bg-[#f3efea] mb-5 rounded-full w-full h-1.5 overflow-hidden">
+                                                        <div
+                                                            className="bg-[#1b4332] rounded-full h-full"
+                                                            style={{
+                                                                width:
+                                                                    `${Math.max(
+                                                                        5,
+                                                                        pct,
+                                                                    )}%`,
+                                                            }}
+                                                        />
+                                                    </div>
 
-                                        <div className="event-footer">
-                                            <Link
-                                                to={`/events/${event.slug}`}
-                                                className="w-full text-center btn-primary"
-                                            >
-                                                View Details
-                                            </Link>
-                                            <span className="text-black text-sm text-center italic">
-                                                <span className="text-gray-400">
-                                                    {event.available_seats} /
-                                                </span>
-                                                {event.total_seats} seats
-                                            </span>
-                                        </div>
-                                    </article>
-                                ))}
+                                                    <Link
+                                                        to={`/events/${event.slug}`}
+                                                        className="w-full text-sm btn-primary"
+                                                    >
+                                                        View &amp; Book →
+                                                    </Link>
+                                                </div>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
                             </div>
                         )}
 
                     {/* Pagination */}
-                    {events.length > 0 && (
-                        <div className="flex justify-center mt-12">
-                            <div className="flex space-x-2">
-                                <button
-                                    className={`px-4 py-2 ${
-                                        currentPage === 1
-                                            ? "btn-secondary opacity-50 cursor-not-allowed"
-                                            : "btn-secondary"
-                                    }`}
-                                    onClick={() =>
-                                        currentPage > 1 &&
-                                        setCurrentPage(currentPage - 1)}
-                                    disabled={currentPage === 1}
-                                >
-                                    Previous
-                                </button>
+                    {totalPages > 1 && (
+                        <div className="flex justify-center items-center gap-2 mt-12">
+                            <button
+                                className="px-4 py-2 text-xs btn-secondary"
+                                onClick={() =>
+                                    currentPage > 1 &&
+                                    setCurrentPage(currentPage - 1)}
+                                disabled={currentPage === 1}
+                            >
+                                ← Previous
+                            </button>
 
-                                {/* Show page numbers */}
-                                {[...Array(
-                                    Math.ceil(totalEvents / eventsPerPage) || 1,
-                                )].map((_, index) => {
-                                    const pageNumber = index + 1;
-                                    return (
-                                        <button
-                                            key={pageNumber}
-                                            className={`px-4 py-2 ${
-                                                currentPage === pageNumber
-                                                    ? "btn-primary"
-                                                    : "btn-secondary"
-                                            }`}
-                                            onClick={() =>
-                                                setCurrentPage(pageNumber)}
-                                        >
-                                            {pageNumber}
-                                        </button>
-                                    );
-                                })}
+                            <span className="px-4 py-2 font-mono text-stone-600 text-xs">
+                                Page {currentPage} / {totalPages}
+                            </span>
 
-                                <button
-                                    className={`px-4 py-2 ${
-                                        currentPage >=
-                                                Math.ceil(
-                                                    totalEvents / eventsPerPage,
-                                                )
-                                            ? "btn-secondary opacity-50 cursor-not-allowed"
-                                            : "btn-secondary"
-                                    }`}
-                                    onClick={() =>
-                                        currentPage <
-                                            Math.ceil(
-                                                totalEvents / eventsPerPage,
-                                            ) &&
-                                        setCurrentPage(currentPage + 1)}
-                                    disabled={currentPage >=
-                                        Math.ceil(totalEvents / eventsPerPage)}
-                                >
-                                    Next
-                                </button>
-                            </div>
+                            <button
+                                className="px-4 py-2 text-xs btn-secondary"
+                                onClick={() =>
+                                    currentPage < totalPages &&
+                                    setCurrentPage(currentPage + 1)}
+                                disabled={currentPage >= totalPages}
+                            >
+                                Next →
+                            </button>
                         </div>
                     )}
                 </div>

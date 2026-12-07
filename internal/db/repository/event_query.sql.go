@@ -368,6 +368,16 @@ func (q *Queries) CreateTicketType(ctx context.Context, arg CreateTicketTypePara
 	return i, err
 }
 
+const deleteCouponsByEventID = `-- name: DeleteCouponsByEventID :exec
+DELETE FROM coupons
+WHERE event_id = $1
+`
+
+func (q *Queries) DeleteCouponsByEventID(ctx context.Context, eventID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCouponsByEventID, eventID)
+	return err
+}
+
 const deleteEvent = `-- name: DeleteEvent :exec
 DELETE FROM events
 WHERE id = $1
@@ -375,6 +385,26 @@ WHERE id = $1
 
 func (q *Queries) DeleteEvent(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteEvent, id)
+	return err
+}
+
+const deleteEventBySlug = `-- name: DeleteEventBySlug :exec
+DELETE FROM events
+WHERE slug = $1
+`
+
+func (q *Queries) DeleteEventBySlug(ctx context.Context, slug string) error {
+	_, err := q.db.Exec(ctx, deleteEventBySlug, slug)
+	return err
+}
+
+const deleteTicketTypesByEventID = `-- name: DeleteTicketTypesByEventID :exec
+DELETE FROM ticket_types
+WHERE event_id = $1
+`
+
+func (q *Queries) DeleteTicketTypesByEventID(ctx context.Context, eventID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTicketTypesByEventID, eventID)
 	return err
 }
 
@@ -1109,6 +1139,240 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		arg.AvailableSeats,
 		arg.Status,
 	)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.Banner,
+		&i.Icon,
+		&i.AdminID,
+		&i.StartTime,
+		&i.EndTime,
+		&i.Location,
+		&i.TotalSeats,
+		&i.AvailableSeats,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Slug,
+		&i.Status,
+		&i.OrganizerName,
+		&i.OrganizerEmail,
+		&i.OrganizerPhone,
+		&i.Organization,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.RefundPolicy,
+		&i.TermsAndConditions,
+		&i.EventType,
+		&i.Category,
+		&i.MaxTicketsPerUser,
+		&i.BookingStartTime,
+		&i.BookingEndTime,
+		&i.Tags,
+		&i.WebsiteUrl,
+		&i.FacebookUrl,
+		&i.TwitterUrl,
+		&i.InstagramUrl,
+		&i.LinkedinUrl,
+		&i.VenueName,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.City,
+		&i.State,
+		&i.PostalCode,
+		&i.Country,
+		&i.Latitude,
+		&i.Longitude,
+	)
+	return i, err
+}
+
+const updateEventBySlug = `-- name: UpdateEventBySlug :one
+UPDATE events
+SET
+    title = $2,
+    description = $3,
+    banner = $4,
+    icon = $5,
+    start_time = $6,
+    end_time = $7,
+    location = $8,
+    total_seats = $9,
+    available_seats = $10,
+    organizer_name = $11,
+    organizer_email = $12,
+    organizer_phone = $13,
+    organization = $14,
+    contact_email = $15,
+    contact_phone = $16,
+    refund_policy = $17,
+    terms_and_conditions = $18,
+    event_type = $19,
+    category = $20,
+    max_tickets_per_user = $21,
+    booking_start_time = $22,
+    booking_end_time = $23,
+    tags = $24,
+    website_url = $25,
+    facebook_url = $26,
+    twitter_url = $27,
+    instagram_url = $28,
+    linkedin_url = $29,
+    venue_name = $30,
+    address_line1 = $31,
+    address_line2 = $32,
+    city = $33,
+    state = $34,
+    postal_code = $35,
+    country = $36,
+    updated_at = CURRENT_TIMESTAMP
+WHERE slug = $1
+RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+`
+
+type UpdateEventBySlugParams struct {
+	Slug               string             `json:"slug"`
+	Title              string             `json:"title"`
+	Description        string             `json:"description"`
+	Banner             string             `json:"banner"`
+	Icon               string             `json:"icon"`
+	StartTime          pgtype.Timestamptz `json:"start_time"`
+	EndTime            pgtype.Timestamptz `json:"end_time"`
+	Location           pgtype.Text        `json:"location"`
+	TotalSeats         int32              `json:"total_seats"`
+	AvailableSeats     int32              `json:"available_seats"`
+	OrganizerName      pgtype.Text        `json:"organizer_name"`
+	OrganizerEmail     pgtype.Text        `json:"organizer_email"`
+	OrganizerPhone     pgtype.Text        `json:"organizer_phone"`
+	Organization       pgtype.Text        `json:"organization"`
+	ContactEmail       pgtype.Text        `json:"contact_email"`
+	ContactPhone       pgtype.Text        `json:"contact_phone"`
+	RefundPolicy       pgtype.Text        `json:"refund_policy"`
+	TermsAndConditions pgtype.Text        `json:"terms_and_conditions"`
+	EventType          pgtype.Text        `json:"event_type"`
+	Category           pgtype.Text        `json:"category"`
+	MaxTicketsPerUser  pgtype.Int4        `json:"max_tickets_per_user"`
+	BookingStartTime   pgtype.Timestamptz `json:"booking_start_time"`
+	BookingEndTime     pgtype.Timestamptz `json:"booking_end_time"`
+	Tags               []string           `json:"tags"`
+	WebsiteUrl         pgtype.Text        `json:"website_url"`
+	FacebookUrl        pgtype.Text        `json:"facebook_url"`
+	TwitterUrl         pgtype.Text        `json:"twitter_url"`
+	InstagramUrl       pgtype.Text        `json:"instagram_url"`
+	LinkedinUrl        pgtype.Text        `json:"linkedin_url"`
+	VenueName          pgtype.Text        `json:"venue_name"`
+	AddressLine1       pgtype.Text        `json:"address_line1"`
+	AddressLine2       pgtype.Text        `json:"address_line2"`
+	City               pgtype.Text        `json:"city"`
+	State              pgtype.Text        `json:"state"`
+	PostalCode         pgtype.Text        `json:"postal_code"`
+	Country            pgtype.Text        `json:"country"`
+}
+
+func (q *Queries) UpdateEventBySlug(ctx context.Context, arg UpdateEventBySlugParams) (Event, error) {
+	row := q.db.QueryRow(ctx, updateEventBySlug,
+		arg.Slug,
+		arg.Title,
+		arg.Description,
+		arg.Banner,
+		arg.Icon,
+		arg.StartTime,
+		arg.EndTime,
+		arg.Location,
+		arg.TotalSeats,
+		arg.AvailableSeats,
+		arg.OrganizerName,
+		arg.OrganizerEmail,
+		arg.OrganizerPhone,
+		arg.Organization,
+		arg.ContactEmail,
+		arg.ContactPhone,
+		arg.RefundPolicy,
+		arg.TermsAndConditions,
+		arg.EventType,
+		arg.Category,
+		arg.MaxTicketsPerUser,
+		arg.BookingStartTime,
+		arg.BookingEndTime,
+		arg.Tags,
+		arg.WebsiteUrl,
+		arg.FacebookUrl,
+		arg.TwitterUrl,
+		arg.InstagramUrl,
+		arg.LinkedinUrl,
+		arg.VenueName,
+		arg.AddressLine1,
+		arg.AddressLine2,
+		arg.City,
+		arg.State,
+		arg.PostalCode,
+		arg.Country,
+	)
+	var i Event
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.Banner,
+		&i.Icon,
+		&i.AdminID,
+		&i.StartTime,
+		&i.EndTime,
+		&i.Location,
+		&i.TotalSeats,
+		&i.AvailableSeats,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Slug,
+		&i.Status,
+		&i.OrganizerName,
+		&i.OrganizerEmail,
+		&i.OrganizerPhone,
+		&i.Organization,
+		&i.ContactEmail,
+		&i.ContactPhone,
+		&i.RefundPolicy,
+		&i.TermsAndConditions,
+		&i.EventType,
+		&i.Category,
+		&i.MaxTicketsPerUser,
+		&i.BookingStartTime,
+		&i.BookingEndTime,
+		&i.Tags,
+		&i.WebsiteUrl,
+		&i.FacebookUrl,
+		&i.TwitterUrl,
+		&i.InstagramUrl,
+		&i.LinkedinUrl,
+		&i.VenueName,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.City,
+		&i.State,
+		&i.PostalCode,
+		&i.Country,
+		&i.Latitude,
+		&i.Longitude,
+	)
+	return i, err
+}
+
+const updateEventStatusBySlug = `-- name: UpdateEventStatusBySlug :one
+UPDATE events
+SET status = $2,
+    updated_at = CURRENT_TIMESTAMP
+WHERE slug = $1
+RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+`
+
+type UpdateEventStatusBySlugParams struct {
+	Slug   string      `json:"slug"`
+	Status EventStatus `json:"status"`
+}
+
+func (q *Queries) UpdateEventStatusBySlug(ctx context.Context, arg UpdateEventStatusBySlugParams) (Event, error) {
+	row := q.db.QueryRow(ctx, updateEventStatusBySlug, arg.Slug, arg.Status)
 	var i Event
 	err := row.Scan(
 		&i.ID,

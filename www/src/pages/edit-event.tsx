@@ -151,7 +151,10 @@ const EditEvent: React.FC = () => {
                         tags: Array.isArray(eventData.tags)
                             ? eventData.tags.join(", ")
                             : String(eventData.tags || ""),
-                        ticket_types: eventData.ticket_types || [],
+                        ticket_types: (eventData.ticket_types || []).map((t) => ({
+                            ...t,
+                            quantity: t.quantity ?? t.available_tickets ?? 0,
+                        })),
                     });
                 }
             } catch (err) {
@@ -363,7 +366,7 @@ const EditEvent: React.FC = () => {
                 {/* Header */}
                 <div className="flex justify-between items-center mb-8">
                     <div>
-                        <h1 className="font-bold text-black text-3xl">
+                        <h1 className="font-bold text-stone-900 text-3xl">
                             Edit Event
                         </h1>
                         {event && (
@@ -396,7 +399,7 @@ const EditEvent: React.FC = () => {
                 {/* Action Buttons */}
                 {event && hasManagePermission && (
                     <div className="flex gap-4 bg-gray-50 mb-8 p-4 rounded">
-                        <h3 className="mr-4 font-semibold text-black text-lg">
+                        <h3 className="mr-4 font-semibold text-stone-900 text-lg">
                             Quick Actions:
                         </h3>
 
@@ -445,13 +448,13 @@ const EditEvent: React.FC = () => {
                 <form onSubmit={handleUpdateEvent} className="space-y-8">
                     {/* Basic Information */}
                     <div className="card">
-                        <h2 className="mb-6 font-semibold text-black text-xl">
+                        <h2 className="mb-6 font-semibold text-stone-900 text-xl">
                             Basic Information
                         </h2>
 
                         <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Event Name *
                                 </label>
                                 <input
@@ -466,7 +469,7 @@ const EditEvent: React.FC = () => {
                             </div>
 
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Capacity *
                                 </label>
                                 <input
@@ -483,7 +486,7 @@ const EditEvent: React.FC = () => {
                         </div>
 
                         <div className="mt-6">
-                            <label className="block mb-2 font-medium text-black text-sm">
+                            <label className="block mb-2 font-medium text-stone-900 text-sm">
                                 Description *
                             </label>
                             <textarea
@@ -499,7 +502,7 @@ const EditEvent: React.FC = () => {
 
                         <div className="gap-6 grid grid-cols-1 md:grid-cols-2 mt-6">
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Start Date & Time *
                                 </label>
                                 <input
@@ -513,7 +516,7 @@ const EditEvent: React.FC = () => {
                             </div>
 
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     End Date & Time *
                                 </label>
                                 <input
@@ -529,7 +532,7 @@ const EditEvent: React.FC = () => {
 
                         <div className="gap-6 grid grid-cols-1 md:grid-cols-2 mt-6">
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Status
                                 </label>
                                 <select
@@ -558,7 +561,7 @@ const EditEvent: React.FC = () => {
                                             }))}
                                         className="mr-2"
                                     />
-                                    <span className="font-medium text-black text-sm">
+                                    <span className="font-medium text-stone-900 text-sm">
                                         Public Event
                                     </span>
                                 </label>
@@ -566,7 +569,7 @@ const EditEvent: React.FC = () => {
                         </div>
 
                         <div className="mt-6">
-                            <label className="block mb-2 font-medium text-black text-sm">
+                            <label className="block mb-2 font-medium text-stone-900 text-sm">
                                 Tags (comma separated)
                             </label>
                             <input
@@ -582,13 +585,13 @@ const EditEvent: React.FC = () => {
 
                     {/* Venue Information */}
                     <div className="card">
-                        <h2 className="mb-6 font-semibold text-black text-xl">
+                        <h2 className="mb-6 font-semibold text-stone-900 text-xl">
                             Venue Information
                         </h2>
 
                         <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Venue Name *
                                 </label>
                                 <input
@@ -603,7 +606,7 @@ const EditEvent: React.FC = () => {
                             </div>
 
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Address *
                                 </label>
                                 <input
@@ -620,7 +623,7 @@ const EditEvent: React.FC = () => {
 
                         <div className="gap-6 grid grid-cols-1 md:grid-cols-3 mt-6">
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     City *
                                 </label>
                                 <input
@@ -635,7 +638,7 @@ const EditEvent: React.FC = () => {
                             </div>
 
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     State *
                                 </label>
                                 <input
@@ -650,7 +653,7 @@ const EditEvent: React.FC = () => {
                             </div>
 
                             <div>
-                                <label className="block mb-2 font-medium text-black text-sm">
+                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                     Country *
                                 </label>
                                 <input
@@ -669,7 +672,7 @@ const EditEvent: React.FC = () => {
                     {/* Ticket Types */}
                     <div className="card">
                         <div className="flex justify-between items-center mb-6">
-                            <h2 className="font-semibold text-black text-xl">
+                            <h2 className="font-semibold text-stone-900 text-xl">
                                 Ticket Types
                             </h2>
                             <button
@@ -700,7 +703,7 @@ const EditEvent: React.FC = () => {
                                         >
                                             <div className="gap-4 grid grid-cols-1 md:grid-cols-4">
                                                 <div>
-                                                    <label className="block mb-2 font-medium text-black text-sm">
+                                                    <label className="block mb-2 font-medium text-stone-900 text-sm">
                                                         Ticket Name *
                                                     </label>
                                                     <input
@@ -719,7 +722,7 @@ const EditEvent: React.FC = () => {
                                                 </div>
 
                                                 <div>
-                                                    <label className="block mb-2 font-medium text-black text-sm">
+                                                    <label className="block mb-2 font-medium text-stone-900 text-sm">
                                                         Price ($) *
                                                     </label>
                                                     <input
@@ -743,7 +746,7 @@ const EditEvent: React.FC = () => {
                                                 </div>
 
                                                 <div>
-                                                    <label className="block mb-2 font-medium text-black text-sm">
+                                                    <label className="block mb-2 font-medium text-stone-900 text-sm">
                                                         Quantity *
                                                     </label>
                                                     <input
@@ -780,7 +783,7 @@ const EditEvent: React.FC = () => {
                                             </div>
 
                                             <div className="mt-4">
-                                                <label className="block mb-2 font-medium text-black text-sm">
+                                                <label className="block mb-2 font-medium text-stone-900 text-sm">
                                                     Description (Optional)
                                                 </label>
                                                 <textarea

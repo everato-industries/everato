@@ -53,7 +53,7 @@ func CancelBooking(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Con
 	}
 
 	// Get the user ID from the context (set by auth middleware)
-	userID, ok := wr.R.Context().Value("user_id").(string)
+	userID, ok := wr.R.Context().Value("uid").(string)
 	if !ok {
 		logger.StdoutLogger.Error("Failed to get user ID from context")
 		wr.Status(http.StatusUnauthorized).Json(

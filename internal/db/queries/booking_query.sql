@@ -128,3 +128,57 @@ UPDATE ticket_types
 SET available_tickets = available_tickets + $2
 WHERE id = $1
 RETURNING *;
+-- Dashboard & Ticket Operations
+
+-- name: GetBookingFinancialStats :one
+SELECT
+    COALESCE(SUM(bt.quantity), 0)::bigint as total_tickets_sold,
+    COALESCE(SUM(CASE WHEN b.status = 'CONFIRMED' THEN b.final_amount ELSE 0 END), 0)::float8 as total_revenue,
+    COUNT(DISTINCT b.id)::bigint as total_bookings
+FROM bookings b
+LEFT JOIN booking_tickets bt ON bt.booking_id = b.id
+WHERE b.status != 'CANCELLED' AND b.deleted_at IS NULL;
+
+-- name: GetTicketsByUserID :many
+SELECT
+    t.*,
+    tt.name as ticket_type_name,
+    e.title as event_title,
+    e.slug as event_slug,
+    e.start_time as event_start_time,
+    e.end_time as event_end_time,
+    e.location as event_location,
+    e.venue_name as event_venue_name
+FROM tickets t
+JOIN ticket_types tt ON t.ticket_type_id = tt.id
+JOIN bookings b ON t.booking_id = b.id
+JOIN events e ON b.event_id = e.id
+WHERE b.user_id = $1 AND b.status != 'CANCELLED' AND b.deleted_at IS NULL AND t.deleted_at IS NULL
+ORDER BY e.start_time ASC, t.created_at DESC;
+
+-- name: GetTicketByCode :one
+SELECT
+    t.*,
+    tt.name as ticket_type_name,
+    e.title as event_title,
+    e.slug as event_slug,
+    e.start_time as event_start_time,
+    u.first_name,
+    u.last_name,
+    u.email as user_email,
+    b.status as booking_status
+FROM tickets t
+JOIN ticket_types tt ON t.ticket_type_id = tt.id
+JOIN bookings b ON t.booking_id = b.id
+JOIN events e ON b.event_id = e.id
+JOIN users u ON b.user_id = u.id
+WHERE (t.qr_code_data = $1 OR t.ticket_number = $1) AND t.deleted_at IS NULL
+LIMIT 1;
+
+-- name: GetEventCheckinStats :one
+SELECT
+    COUNT(t.id)::bigint as total_tickets,
+    COUNT(CASE WHEN t.is_checked_in = TRUE THEN 1 END)::bigint as checked_in_count
+FROM tickets t
+JOIN bookings b ON t.booking_id = b.id
+WHERE b.event_id = $1 AND b.status != 'CANCELLED' AND b.deleted_at IS NULL AND t.deleted_at IS NULL;

@@ -56,8 +56,19 @@ func SuperUserInit(cfg *config.Config) error {
 		)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				logger.StdoutLogger.Info("Super user already exists", "email", su.Email)
-				continue // Not a fatal error, just skip
+				logger.StdoutLogger.Info("Super user already exists, syncing password", "email", su.Email)
+				if err := repo.WithTx(tx).UpdateSuperUserPassword(
+					context.Background(),
+					repository.UpdateSuperUserPasswordParams{
+						Email:    su.Email,
+						Password: hashedPassword,
+					},
+				); err != nil {
+					logger.StdoutLogger.Error("Error updating super user password", "err", err.Error(), "email", su.Email)
+					tx.Rollback(context.Background())
+					return err
+				}
+				continue
 			}
 			logger.StdoutLogger.Error("Error creating super user", "err", err.Error(), "email", su.Email)
 			tx.Rollback(context.Background())

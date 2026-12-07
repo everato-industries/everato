@@ -1,62 +1,92 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { type Event, eventAPI } from "../lib/api";
+import QRCode from "react-qr-code";
+import { bookingAPI, type Event, eventAPI } from "../lib/api";
+import { getRegularUser, isUserAuthenticated } from "../lib/auth";
 import Layout from "../components/layout";
 
-interface PublicStats {
-    totalEvents: number;
-    upcomingEvents: number;
-    totalActiveEvents: number;
+interface MyTicket {
+    id: string;
+    ticket_number: string;
+    qr_code: string;
+    price: number;
+    status: string;
+    checked_in: boolean;
+    checked_in_at?: string;
+    ticket_type_name: string;
+    event_title: string;
+    event_slug: string;
+    event_start_time: string;
+    event_location?: string;
+    event_venue_name?: string;
+}
+
+interface UserBooking {
+    id: string;
+    event_id: string;
+    event_title: string;
+    event_start_time: string;
+    status: string;
+    final_amount: number;
+    created_at: string;
 }
 
 export default function DashboardPage() {
-    const [stats, setStats] = useState<PublicStats>({
-        totalEvents: 0,
-        upcomingEvents: 0,
-        totalActiveEvents: 0,
-    });
+    const [tickets, setTickets] = useState<MyTicket[]>([]);
+    const [bookings, setBookings] = useState<UserBooking[]>([]);
     const [recentEvents, setRecentEvents] = useState<Event[]>([]);
     const [loading, setLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState<"tickets" | "bookings" | "discover">(
+        isUserAuthenticated() ? "tickets" : "discover",
+    );
 
-    useEffect(() => {
-        fetchPublicData();
-    }, []);
+    const loggedIn = isUserAuthenticated();
+    const user = getRegularUser();
 
-    const fetchPublicData = async () => {
+    const fetchDashboardData = useCallback(async () => {
         try {
             setLoading(true);
+            const recentPromise = eventAPI.getRecentEvents(6);
 
-            const recentResponse = await eventAPI.getRecentEvents(6);
-            if (
-                recentResponse.data && recentResponse.data.data &&
-                recentResponse.data.data.events
-            ) {
-                const events = recentResponse.data.data.events;
-                setRecentEvents(events);
-
-                const now = new Date();
-                const upcomingCount = events.filter((event: Event) =>
-                    new Date(event.start_time) > now
-                ).length;
-
-                const activeCount = events.filter((event: Event) =>
-                    event.status === "active" || event.status === "published"
-                ).length;
-
-                setStats({
-                    totalEvents: events.length,
-                    upcomingEvents: upcomingCount,
-                    totalActiveEvents: activeCount,
-                });
+            if (loggedIn && user?.id) {
+                const [ticketsRes, bookingsRes, recentRes] = await Promise.all([
+                    bookingAPI.getMyTickets().catch(() => ({ data: { data: [] } })),
+                    bookingAPI
+                        .getUserBookings(user.id)
+                        .catch(() => ({ data: { data: [] } })),
+                    recentPromise,
+                ]);
+                setTickets(ticketsRes.data?.data || []);
+                setBookings(bookingsRes.data?.data || []);
+                setRecentEvents(recentRes.data?.data?.events || []);
+            } else {
+                const recentRes = await recentPromise;
+                setRecentEvents(recentRes.data?.data?.events || []);
             }
         } catch (error) {
-            console.error("Error fetching public data:", error);
+            console.error("Error fetching dashboard data:", error);
         } finally {
             setLoading(false);
+        }
+    }, [loggedIn, user?.id]);
+
+    useEffect(() => {
+        fetchDashboardData();
+    }, [fetchDashboardData]);
+
+    const handleCancelBooking = async (bookingId: string) => {
+        if (!confirm("Are you sure you want to cancel this booking?")) return;
+        try {
+            await bookingAPI.cancelBooking(bookingId);
+            fetchDashboardData();
+        } catch (error) {
+            console.error("Failed to cancel booking:", error);
+            alert("Could not cancel booking.");
         }
     };
 
     const formatDate = (dateString: string) => {
+        if (!dateString) return "TBA";
         return new Date(dateString).toLocaleDateString("en-US", {
             year: "numeric",
             month: "short",
@@ -66,189 +96,305 @@ export default function DashboardPage() {
         });
     };
 
-    const getStatusColor = (status: string) => {
-        switch (status.toLowerCase()) {
-            case "active":
-            case "published":
-                return "bg-green-100 text-green-800";
-            case "draft":
-                return "bg-yellow-100 text-yellow-800";
-            case "cancelled":
-                return "bg-red-100 text-red-800";
-            default:
-                return "bg-gray-100 text-gray-800";
-        }
-    };
-
-    const isUpcoming = (startTime: string) => {
-        return new Date(startTime) > new Date();
-    };
-
     return (
         <Layout>
-            <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-7xl">
-                <div className="mb-8">
-                    <h1 className="mb-2 font-bold text-black text-3xl">
-                        Events Dashboard
-                    </h1>
-                    <p className="text-gray-600">
-                        Discover what's happening in your area and beyond
-                    </p>
-                </div>
-
-                <div className="gap-6 grid grid-cols-1 md:grid-cols-3 mb-8">
-                    <div className="card">
-                        <h3 className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                            Recent Events
-                        </h3>
-                        <p className="font-bold text-black text-3xl">
-                            {loading ? "..." : stats.totalEvents}
-                        </p>
+            <div className="mx-auto px-4 sm:px-6 lg:px-8 py-10 max-w-7xl">
+                {/* Masthead */}
+                <div className="flex sm:flex-row flex-col justify-between sm:items-end gap-4 mb-8 pb-6 border-[#dfd9cf] border-b">
+                    <div>
+                        <span className="font-mono font-semibold text-amber-700 text-xs uppercase tracking-widest">
+                            {loggedIn ? "Attendee Wallet" : "Community Feed"}
+                        </span>
+                        <h1 className="mt-1 font-display font-bold text-stone-900 text-3xl sm:text-4xl">
+                            {loggedIn && user
+                                ? `${user.firstName}'s Passes & Bookings`
+                                : "Upcoming Events"}
+                        </h1>
                     </div>
-                    <div className="card">
-                        <h3 className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                            Upcoming Events
-                        </h3>
-                        <p className="font-bold text-black text-3xl">
-                            {loading ? "..." : stats.upcomingEvents}
-                        </p>
-                    </div>
-                    <div className="card">
-                        <h3 className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                            Active Events
-                        </h3>
-                        <p className="font-bold text-black text-3xl">
-                            {loading ? "..." : stats.totalActiveEvents}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="card">
-                    <div className="flex justify-between items-center px-6 py-4 border-b">
-                        <h2 className="font-semibold text-black text-xl">
-                            Recent Events
-                        </h2>
-                        <Link
-                            to="/events"
-                            className="text-black text-sm hover:underline"
-                        >
-                            View all events →
+                    <div className="flex gap-3">
+                        {loggedIn && tickets.length > 0 && (
+                            <button
+                                onClick={() => window.print()}
+                                className="text-sm btn-secondary"
+                            >
+                                Print Passes
+                            </button>
+                        )}
+                        <Link to="/events" className="text-sm btn-primary">
+                            Browse Events
                         </Link>
                     </div>
+                </div>
 
-                    {loading
-                        ? (
-                            <div className="p-6">
-                                <div className="space-y-4">
+                {!loggedIn && (
+                    <div className="flex sm:flex-row flex-col justify-between items-center gap-4 bg-[#f3efea] mb-8 p-6 border border-[#dfd9cf] rounded-2xl">
+                        <div>
+                            <h2 className="font-display font-bold text-stone-900 text-xl">
+                                Access your QR passes
+                            </h2>
+                            <p className="text-stone-600 text-sm">
+                                Sign in with your attendee account (or try{" "}
+                                <code className="bg-white px-1.5 py-0.5 rounded font-mono text-xs">
+                                    demo@everato.org / demo1234
+                                </code>
+                                ).
+                            </p>
+                        </div>
+                        <div className="flex gap-3">
+                            <Link to="/auth/login" className="btn-primary">
+                                Sign In
+                            </Link>
+                            <Link to="/auth/register" className="btn-secondary">
+                                Register
+                            </Link>
+                        </div>
+                    </div>
+                )}
+
+                {/* Tabs */}
+                {loggedIn && (
+                    <div className="flex flex-wrap gap-2 mb-8">
+                        {[
+                            {
+                                id: "tickets",
+                                label: `QR Passes (${tickets.length})`,
+                            },
+                            {
+                                id: "bookings",
+                                label: `Order History (${bookings.length})`,
+                            },
+                            { id: "discover", label: "Discover Events" },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                onClick={() => setActiveTab(tab.id as any)}
+                                className={`px-4 py-2 rounded-full font-mono text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer ${
+                                    activeTab === tab.id
+                                        ? "bg-[#1b4332] text-[#faf8f5] shadow-sm"
+                                        : "bg-white text-stone-600 border border-[#dfd9cf] hover:bg-[#f3efea]"
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {/* Physical Boarding-Pass QR Tickets */}
+                {loggedIn && activeTab === "tickets" && (
+                    <div>
+                        {loading
+                            ? (
+                                <div className="gap-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
                                     {[1, 2, 3].map((i) => (
                                         <div
                                             key={i}
-                                            className="bg-gray-200 rounded h-16 animate-pulse"
+                                            className="bg-white border border-[#e7e2da] rounded-2xl h-80 animate-pulse"
                                         />
                                     ))}
                                 </div>
-                            </div>
-                        )
-                        : recentEvents.length === 0
-                        ? (
-                            <div className="p-6 text-center">
-                                <p className="text-gray-500">No events found</p>
-                            </div>
-                        )
-                        : (
-                            <div className="divide-y divide-gray-300">
-                                {recentEvents.map((event) => (
-                                    <div
-                                        key={event.id}
-                                        className="hover:bg-gray-50 px-6 py-4 transition-colors duration-200"
-                                    >
-                                        <div className="flex justify-between items-center">
-                                            <div className="flex-1">
-                                                <div className="flex items-center space-x-3">
-                                                    <Link
-                                                        to={`/events/${event.slug}`}
-                                                        className="font-semibold text-black hover:text-gray-700"
-                                                    >
-                                                        {event.title}
-                                                    </Link>
+                            )
+                            : tickets.length === 0
+                            ? (
+                                <div className="py-16 text-center card">
+                                    <h3 className="mb-2 font-display font-bold text-stone-900 text-2xl">
+                                        No passes in your wallet yet
+                                    </h3>
+                                    <p className="mb-6 text-stone-500 text-sm">
+                                        Book an upcoming event to receive your
+                                        cryptographic QR pass here.
+                                    </p>
+                                    <Link to="/events" className="btn-primary">
+                                        Find an Event
+                                    </Link>
+                                </div>
+                            )
+                            : (
+                                <div className="gap-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                                    {tickets.map((ticket) => (
+                                        <div
+                                            key={ticket.id}
+                                            className="ticket-stub flex flex-col justify-between p-6"
+                                        >
+                                            <div>
+                                                <div className="flex justify-between items-center mb-4">
+                                                    <span className="bg-[#f3efea] px-3 py-1 border border-[#dfd9cf] rounded-full font-mono font-semibold text-stone-800 text-[11px] uppercase">
+                                                        {ticket.ticket_type_name}
+                                                    </span>
                                                     <span
-                                                        className={`px-2 py-1 text-xs font-medium uppercase tracking-wide ${
-                                                            getStatusColor(
-                                                                event.status,
-                                                            )
+                                                        className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold uppercase tracking-wider ${
+                                                            ticket.checked_in
+                                                                ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                                                                : "bg-amber-100 text-amber-900 border border-amber-300"
                                                         }`}
                                                     >
-                                                        {event.status}
-                                                    </span>
-                                                    {isUpcoming(
-                                                        event.start_time,
-                                                    ) && (
-                                                        <span className="bg-blue-100 px-2 py-1 font-medium text-blue-800 text-xs uppercase tracking-wide">
-                                                            Upcoming
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center space-x-4 mt-1 text-gray-500 text-sm">
-                                                    <span>
-                                                        📅 {formatDate(
-                                                            event.start_time,
-                                                        )}
-                                                    </span>
-                                                    <span>
-                                                        📍 {event.location}
-                                                    </span>
-                                                    <span>
-                                                        🎫{" "}
-                                                        {event.available_seats}
-                                                        {" "}
-                                                        / {event.total_seats}
-                                                        {" "}
-                                                        seats
+                                                        {ticket.checked_in
+                                                            ? "✓ Checked In"
+                                                            : "Valid Entry"}
                                                     </span>
                                                 </div>
-                                            </div>
-                                            <div className="ml-4">
+
                                                 <Link
-                                                    to={`/events/${event.slug}`}
-                                                    className="text-sm btn-primary"
+                                                    to={`/events/${ticket.event_slug}`}
+                                                    className="block mb-1 font-display font-bold text-stone-900 hover:text-[#1b4332] text-xl transition-colors"
                                                 >
-                                                    View Details
+                                                    {ticket.event_title}
                                                 </Link>
+                                                <p className="text-stone-500 text-xs">
+                                                    {formatDate(
+                                                        ticket.event_start_time,
+                                                    )}
+                                                </p>
+                                                <p className="mb-4 text-stone-500 text-xs">
+                                                    {ticket.event_venue_name ||
+                                                        ticket.event_location ||
+                                                        "Venue TBA"}
+                                                </p>
+                                            </div>
+
+                                            <div className="pt-5 ticket-divider">
+                                                <div className="flex justify-center bg-[#faf8f5] mb-4 p-4 border border-[#e7e2da] rounded-xl">
+                                                    <QRCode
+                                                        value={ticket.qr_code ||
+                                                            ticket.ticket_number}
+                                                        size={140}
+                                                    />
+                                                </div>
+
+                                                <div className="flex justify-between items-center text-xs">
+                                                    <span className="font-mono font-bold text-stone-900">
+                                                        {ticket.ticket_number}
+                                                    </span>
+                                                    <span className="font-mono font-semibold text-[#1b4332] tabular-nums">
+                                                        $
+                                                        {Number(ticket.price)
+                                                            .toFixed(2)}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                </div>
+                                    ))}
+                                </div>
+                            )}
+                    </div>
+                )}
 
-                <div className="gap-6 grid grid-cols-1 md:grid-cols-2 mt-8">
+                {/* Order History */}
+                {loggedIn && activeTab === "bookings" && (
                     <div className="card">
-                        <h3 className="mb-3 font-semibold text-black text-lg">
-                            Explore Events
-                        </h3>
-                        <p className="mb-4 text-gray-600">
-                            Browse through all available events and find
-                            something you'll love
-                        </p>
-                        <Link to="/events" className="btn-primary">
-                            Browse All Events
-                        </Link>
+                        {bookings.length === 0
+                            ? (
+                                <div className="py-12 text-stone-500 text-center">
+                                    No bookings found.
+                                </div>
+                            )
+                            : (
+                                <div className="divide-y divide-[#e7e2da]">
+                                    {bookings.map((b) => (
+                                        <div
+                                            key={b.id}
+                                            className="flex sm:flex-row flex-col justify-between sm:items-center gap-4 py-4"
+                                        >
+                                            <div>
+                                                <h3 className="font-display font-bold text-stone-900 text-lg">
+                                                    {b.event_title}
+                                                </h3>
+                                                <p className="text-stone-500 text-xs">
+                                                    {formatDate(
+                                                        b.event_start_time,
+                                                    )}{" "}
+                                                    • Booked{" "}
+                                                    {formatDate(b.created_at)}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-3">
+                                                <span
+                                                    className={`px-3 py-1 rounded-full font-mono text-[11px] font-semibold uppercase ${
+                                                        b.status === "CONFIRMED"
+                                                            ? "bg-emerald-100 text-emerald-900"
+                                                            : b.status ===
+                                                                    "CANCELLED"
+                                                            ? "bg-rose-100 text-rose-900"
+                                                            : "bg-amber-100 text-amber-900"
+                                                    }`}
+                                                >
+                                                    {b.status}
+                                                </span>
+                                                {b.status !== "CANCELLED" && (
+                                                    <button
+                                                        onClick={() =>
+                                                            handleCancelBooking(
+                                                                b.id,
+                                                            )}
+                                                        className="px-3 py-1.5 border border-rose-200 rounded-lg font-medium text-rose-700 hover:bg-rose-50 text-xs cursor-pointer"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                     </div>
+                )}
 
-                    <div className="bg-gray-50 card">
-                        <h3 className="mb-3 font-semibold text-black text-lg">
-                            Event Organizer?
-                        </h3>
-                        <p className="mb-4 text-gray-600">
-                            Create and manage your own events with our
-                            easy-to-use platform
-                        </p>
-                        <Link to="/auth/login" className="btn-secondary">
-                            Get Started
-                        </Link>
+                {/* Discover Tab */}
+                {(!loggedIn || activeTab === "discover") && (
+                    <div className="card">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="font-display font-bold text-stone-900 text-2xl">
+                                Upcoming &amp; Recent Events
+                            </h2>
+                            <Link
+                                to="/events"
+                                className="font-semibold text-[#1b4332] hover:underline text-sm"
+                            >
+                                View all →
+                            </Link>
+                        </div>
+
+                        {recentEvents.length === 0
+                            ? (
+                                <p className="py-8 text-stone-500 text-center">
+                                    No events available yet.
+                                </p>
+                            )
+                            : (
+                                <div className="divide-y divide-[#e7e2da]">
+                                    {recentEvents.map((event) => (
+                                        <div
+                                            key={event.id}
+                                            className="flex sm:flex-row flex-col justify-between sm:items-center gap-4 py-4"
+                                        >
+                                            <div>
+                                                <Link
+                                                    to={`/events/${event.slug}`}
+                                                    className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-lg transition-colors"
+                                                >
+                                                    {event.title}
+                                                </Link>
+                                                <p className="text-stone-500 text-xs">
+                                                    {formatDate(
+                                                        event.start_time,
+                                                    )}{" "}
+                                                    •{" "}
+                                                    {event.venue_name ||
+                                                        event.location}
+                                                </p>
+                                            </div>
+                                            <Link
+                                                to={`/events/${event.slug}`}
+                                                className="text-sm btn-secondary"
+                                            >
+                                                View Event
+                                            </Link>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                     </div>
-                </div>
+                )}
             </div>
         </Layout>
     );
