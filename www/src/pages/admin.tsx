@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import Layout from "../components/layout";
-import api, { type Event, eventAPI } from "../lib/api";
+import api, {
+    adminAPI,
+    bookingAPI,
+    type Event,
+    eventAPI,
+} from "../lib/api";
 import {
+    type AdminUser,
     type AuthResponse,
     clearAuthData,
     getAdminUser,
@@ -10,15 +15,19 @@ import {
     saveAuthData,
 } from "../lib/auth";
 
-// Dashboard Stats Interface
 interface DashboardStats {
-    totalEvents: number;
-    totalTicketsSold: number;
-    totalRevenue: number;
-    upcomingEvents: number;
+    total_events: number;
+    total_users: number;
+    upcoming_events: number;
+    active_events: number;
+    completed_events: number;
+    created_events: number;
+    cancelled_events: number;
+    total_tickets_sold: number;
+    total_revenue: number;
+    total_bookings: number;
 }
 
-// Event Management State Interface
 interface EventFilters {
     search: string;
     sortBy: "title" | "created_at" | "start_time";
@@ -27,7 +36,31 @@ interface EventFilters {
     limit: number;
 }
 
-// Login Form Component
+interface EventBookingRow {
+    id: string;
+    user_email: string;
+    first_name: string;
+    last_name: string;
+    status: string;
+    final_amount: number;
+    created_at: string;
+}
+
+interface CheckinResult {
+    valid: boolean;
+    already_checked_in?: boolean;
+    message: string;
+    ticket?: {
+        ticket_number?: string;
+        ticket_type_name?: string;
+        event_title?: string;
+        first_name?: string;
+        last_name?: string;
+        user_email?: string;
+        checked_in_at?: string;
+    };
+}
+
 function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
     const [credentials, setCredentials] = useState({
         email: "",
@@ -44,46 +77,51 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
         try {
             const response = await api.post("/admin/login", credentials);
             const authData: AuthResponse = response.data;
-
             saveAuthData(authData);
             onLoginSuccess();
-        } catch (error: unknown) {
-            const errorMessage = error instanceof Error && "response" in error
-                ? (error as any).response?.data?.error || "Login failed"
+        } catch (err: unknown) {
+            const msg = err && typeof err === "object" && "response" in err
+                ? (err as any).response?.data?.message ||
+                    (err as any).response?.data?.error ||
+                    "Login failed"
                 : "Login failed";
-            setError(errorMessage);
+            setError(msg);
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="flex justify-center items-center bg-gray-50 min-h-screen">
-            <div className="bg-white shadow-lg mx-4 p-8 border w-full max-w-md">
+        <div className="flex justify-center items-center bg-forest-grid px-4 min-h-screen">
+            <div className="w-full max-w-md bg-[#faf8f5] shadow-2xl p-8 border border-[#dfd9cf] rounded-3xl">
                 <div className="mb-8 text-center">
-                    <h1 className="mb-2 font-bold text-black text-3xl">
-                        Admin Login
+                    <div className="flex justify-center items-center bg-[#1b4332] shadow-sm mx-auto mb-4 rounded-2xl w-12 h-12 font-display font-bold text-[#faf8f5] text-2xl">
+                        E
+                    </div>
+                    <span className="font-mono font-semibold text-amber-700 text-[11px] uppercase tracking-widest">
+                        Host Command Center
+                    </span>
+                    <h1 className="mt-1 font-display font-bold text-stone-900 text-3xl">
+                        Organizer Sign In
                     </h1>
-                    <p className="text-gray-600">
-                        Sign in to access the admin panel
-                    </p>
                 </div>
 
                 {error && (
-                    <div className="bg-red-50 mb-6 p-4 border border-red-200 rounded-md">
-                        <p className="text-red-600 text-sm">{error}</p>
+                    <div className="bg-rose-50 mb-5 p-3.5 border border-rose-200 rounded-xl text-rose-800 text-sm">
+                        {error}
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} className="space-y-5">
                     <div>
-                        <label className="block mb-2 font-medium text-black text-sm">
-                            Username
+                        <label className="block mb-1.5 font-mono font-medium text-stone-700 text-xs uppercase tracking-wider">
+                            Admin Email
                         </label>
                         <input
-                            type="text"
+                            type="email"
                             required
-                            className="px-4 py-3 border border-gray-300 focus:border-black rounded-md focus:outline-none w-full"
+                            placeholder="admin@everato.org"
+                            className="input-field"
                             value={credentials.email}
                             onChange={(e) =>
                                 setCredentials((prev) => ({
@@ -94,13 +132,14 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                     </div>
 
                     <div>
-                        <label className="block mb-2 font-medium text-black text-sm">
+                        <label className="block mb-1.5 font-mono font-medium text-stone-700 text-xs uppercase tracking-wider">
                             Password
                         </label>
                         <input
                             type="password"
                             required
-                            className="px-4 py-3 border border-gray-300 focus:border-black rounded-md focus:outline-none w-full"
+                            placeholder="••••••••"
+                            className="input-field"
                             value={credentials.password}
                             onChange={(e) =>
                                 setCredentials((prev) => ({
@@ -113,768 +152,1514 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="bg-black hover:bg-gray-800 disabled:opacity-50 px-6 py-3 rounded-md w-full font-medium text-white transition-colors duration-200"
+                        className="w-full btn-primary"
                     >
-                        {loading ? "Signing in..." : "Sign In"}
+                        {loading ? "Authenticating..." : "Enter Console →"}
                     </button>
                 </form>
+
+                <div className="mt-6 pt-5 border-[#dfd9cf] border-t text-center">
+                    <Link
+                        to="/"
+                        className="font-mono text-stone-500 hover:text-[#1b4332] text-xs transition-colors"
+                    >
+                        ← Return to Public Box Office
+                    </Link>
+                </div>
             </div>
         </div>
     );
 }
 
-// Admin Dashboard Component
 function AdminDashboard() {
     const [activeTab, setActiveTab] = useState<
-        "dashboard" | "events" | "settings"
+        "dashboard" | "events" | "checkin" | "team" | "settings"
     >("dashboard");
-    const [stats, setStats] = useState<DashboardStats>({
-        totalEvents: 0,
-        totalTicketsSold: 0,
-        totalRevenue: 0,
-        upcomingEvents: 0,
-    });
-    const [recentEvents, setRecentEvents] = useState<Event[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-    // Event management state
-    const [allEvents, setAllEvents] = useState<Event[]>([]);
+    const [stats, setStats] = useState<DashboardStats>({
+        total_events: 0,
+        total_users: 0,
+        upcoming_events: 0,
+        active_events: 0,
+        completed_events: 0,
+        created_events: 0,
+        cancelled_events: 0,
+        total_tickets_sold: 0,
+        total_revenue: 0,
+        total_bookings: 0,
+    });
+    const [events, setEvents] = useState<Event[]>([]);
+    const [allEventsList, setAllEventsList] = useState<Event[]>([]);
+    const [totalEventsCount, setTotalEventsCount] = useState(0);
+    const [loading, setLoading] = useState(true);
     const [eventsLoading, setEventsLoading] = useState(false);
-    const [totalEvents, setTotalEvents] = useState(0);
+    const [actionMessage, setActionMessage] = useState<string | null>(null);
+
     const [eventFilters, setEventFilters] = useState<EventFilters>({
         search: "",
-        sortBy: "created_at",
+        sortBy: "start_time",
         sortOrder: "desc",
         page: 1,
         limit: 10,
     });
 
-    useEffect(() => {
-        fetchDashboardData();
-    }, []);
+    // Check-in & Bookings state
+    const [selectedEventId, setSelectedEventId] = useState<string>("");
+    const [eventBookings, setEventBookings] = useState<EventBookingRow[]>([]);
+    const [attendeeSearch, setAttendeeSearch] = useState("");
+    const [checkinStats, setCheckinStats] = useState({
+        total_tickets: 0,
+        checked_in_count: 0,
+    });
+    const [bookingsLoading, setBookingsLoading] = useState(false);
+    const [ticketCode, setTicketCode] = useState("");
+    const [checkinLoading, setCheckinLoading] = useState(false);
+    const [checkinResult, setCheckinResult] = useState<CheckinResult | null>(
+        null,
+    );
+    const [recentScans, setRecentScans] = useState<CheckinResult[]>([]);
 
-    const fetchDashboardData = async () => {
+    // Team / Sub-admins state
+    const [admins, setAdmins] = useState<AdminUser[]>([]);
+    const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+    const [availablePermissions, setAvailablePermissions] = useState<string[]>(
+        [],
+    );
+    const [showNewAdminForm, setShowNewAdminForm] = useState(false);
+    const [newAdmin, setNewAdmin] = useState({
+        name: "",
+        username: "",
+        email: "",
+        password: "",
+        role: "ADMIN",
+        permissions: ["MANAGE_EVENTS", "VIEW_BOOKING"] as string[],
+    });
+
+    const [serverInfo, setServerInfo] = useState<Record<string, string>>({});
+    const currentAdmin = getAdminUser();
+
+    const showToast = (msg: string) => {
+        setActionMessage(msg);
+        setTimeout(() => setActionMessage(null), 3500);
+    };
+
+    const fetchDashboardData = useCallback(async () => {
         try {
             setLoading(true);
+            const [statsRes, eventsRes, infoRes] = await Promise.all([
+                api.get("/dashboard/stats"),
+                eventAPI.getAllEvents(50, 0),
+                api.get("/dashboard/info").catch(() => ({ data: {} })),
+            ]);
 
-            // Fetch recent events from API
-            const response = await eventAPI.getRecentEvents(10);
-            if (
-                response.data && response.data.data && response.data.data.events
-            ) {
-                const events = response.data.data.events;
-                setRecentEvents(events);
-
-                // Calculate stats from events
-                const now = new Date();
-                const upcomingCount = events.filter((event: Event) =>
-                    new Date(event.start_time) > now
-                ).length;
-
-                setStats({
-                    totalEvents: events.length,
-                    totalTicketsSold: events.reduce(
-                        (sum: number, event: Event) =>
-                            sum + (event.total_seats - event.available_seats),
-                        0,
-                    ),
-                    totalRevenue: events.reduce(
-                        (sum: number, event: Event) =>
-                            sum +
-                            (event.total_seats - event.available_seats) * 50,
-                        0,
-                    ), // Mock revenue calculation
-                    upcomingEvents: upcomingCount,
-                });
+            if (statsRes.data) {
+                setStats(statsRes.data);
             }
-        } catch (error) {
-            console.error("Error fetching dashboard data:", error);
+            const evList: Event[] = eventsRes.data?.data?.events || [];
+            setAllEventsList(evList);
+            if (evList.length > 0 && !selectedEventId) {
+                setSelectedEventId(evList[0].id);
+            }
+            setServerInfo(infoRes.data || {});
+        } catch (err) {
+            console.error("Failed to load dashboard data:", err);
         } finally {
             setLoading(false);
         }
-    };
+    }, [selectedEventId]);
 
     const fetchAllEvents = useCallback(async () => {
-        console.log("Fetching all events...", { eventFilters });
         try {
             setEventsLoading(true);
-
             const offset = (eventFilters.page - 1) * eventFilters.limit;
-            const response = await eventAPI.getAllEventsWithFilters({
+            const res = await eventAPI.getAllEventsWithFilters({
                 limit: eventFilters.limit,
-                offset: offset,
-                // Note: search, sortBy, sortOrder not yet supported by backend
+                offset,
+                search: eventFilters.search || undefined,
+                sortBy: eventFilters.sortBy,
+                sortOrder: eventFilters.sortOrder,
             });
-
-            console.log("API Response:", response.data);
-
-            if (response.data) {
-                // The backend returns events directly in the 'data' field
-                const events = Array.isArray(response.data.data)
-                    ? response.data.data
-                    : [];
-                console.log("Setting events:", events.length, "events");
-                setAllEvents(events);
-                setTotalEvents(response.data.pagination?.total_count || 0);
-            }
-        } catch (error) {
-            console.error("Error fetching all events:", error);
+            setEvents(res.data?.data?.events || []);
+            setTotalEventsCount(res.data?.data?.total || 0);
+        } catch (err) {
+            console.error("Failed to fetch events:", err);
         } finally {
             setEventsLoading(false);
         }
     }, [eventFilters]);
 
-    useEffect(() => {
-        console.log("useEffect triggered:", { activeTab });
-        if (activeTab === "events") {
-            console.log("Active tab is events, fetching...");
-            fetchAllEvents();
+    const fetchEventBookings = useCallback(async (eventId: string) => {
+        if (!eventId) return;
+        try {
+            setBookingsLoading(true);
+            const res = await bookingAPI.getEventBookings(eventId);
+            setEventBookings(res.data?.data?.bookings || []);
+            setCheckinStats(
+                res.data?.data?.checkin_stats || {
+                    total_tickets: 0,
+                    checked_in_count: 0,
+                },
+            );
+        } catch (err) {
+            console.error("Failed to fetch event bookings:", err);
+        } finally {
+            setBookingsLoading(false);
         }
-    }, [activeTab, fetchAllEvents]);
+    }, []);
+
+    const fetchTeamData = useCallback(async () => {
+        try {
+            const [adminsRes, rolesRes, permsRes] = await Promise.all([
+                adminAPI.getAllAdmins(),
+                adminAPI.getAllRoles(),
+                adminAPI.getAllPermissions(),
+            ]);
+            setAdmins(
+                adminsRes.data?.data?.admins || adminsRes.data?.admins || [],
+            );
+            setAvailableRoles(
+                rolesRes.data?.data?.roles ||
+                    rolesRes.data?.roles || ["ADMIN", "SUPER_ADMIN"],
+            );
+            setAvailablePermissions(
+                permsRes.data?.data?.permissions ||
+                    permsRes.data?.permissions || [],
+            );
+        } catch (err) {
+            console.error("Failed to fetch team data:", err);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchDashboardData();
+    }, [fetchDashboardData]);
+
+    useEffect(() => {
+        if (activeTab === "events") {
+            fetchAllEvents();
+        } else if (activeTab === "checkin" && selectedEventId) {
+            fetchEventBookings(selectedEventId);
+        } else if (activeTab === "team") {
+            fetchTeamData();
+        }
+    }, [
+        activeTab,
+        fetchAllEvents,
+        fetchEventBookings,
+        fetchTeamData,
+        selectedEventId,
+    ]);
+
+    const handleEventAction = async (
+        action: "start" | "end" | "delete",
+        slug: string,
+        title: string,
+    ) => {
+        if (
+            action === "delete" &&
+            !confirm(`Delete "${title}"? This action cannot be undone.`)
+        ) {
+            return;
+        }
+        try {
+            if (action === "start") {
+                await eventAPI.startEvent(slug);
+                showToast(`"${title}" is now live!`);
+            } else if (action === "end") {
+                await eventAPI.endEvent(slug);
+                showToast(`"${title}" marked as completed.`);
+            } else {
+                await eventAPI.deleteEvent(slug);
+                showToast(`"${title}" deleted.`);
+            }
+            fetchAllEvents();
+            fetchDashboardData();
+        } catch (err) {
+            console.error("Event action failed:", err);
+            alert("Action failed. Check permissions or try again.");
+        }
+    };
+
+    const handleCheckInSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!ticketCode.trim()) return;
+        setCheckinLoading(true);
+        setCheckinResult(null);
+
+        try {
+            const res = await bookingAPI.checkInTicket(ticketCode.trim());
+            setCheckinResult(res.data);
+            setRecentScans((prev) => [res.data, ...prev].slice(0, 5));
+            setTicketCode("");
+            if (selectedEventId) {
+                fetchEventBookings(selectedEventId);
+            }
+        } catch (err: any) {
+            const failObj: CheckinResult = {
+                valid: false,
+                message: err.response?.data?.message || "Invalid ticket code",
+                ticket: err.response?.data?.ticket,
+            };
+            setCheckinResult(failObj);
+            setRecentScans((prev) => [failObj, ...prev].slice(0, 5));
+        } finally {
+            setCheckinLoading(false);
+        }
+    };
+
+    const exportAttendeesCSV = () => {
+        if (eventBookings.length === 0) return;
+        const headers = ["Name", "Email", "Status", "Amount", "Booked At"];
+        const rows = eventBookings.map((b) => [
+            `${b.first_name} ${b.last_name}`,
+            b.user_email,
+            b.status,
+            Number(b.final_amount || 0).toFixed(2),
+            b.created_at,
+        ]);
+        const csv = [headers, ...rows]
+            .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+            .join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `attendees-${selectedEventId.slice(0, 8)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    const handleCreateAdmin = async (e: React.FormEvent) => {
+        e.preventDefault();
+        try {
+            await adminAPI.createAdmin(newAdmin);
+            setShowNewAdminForm(false);
+            setNewAdmin({
+                name: "",
+                username: "",
+                email: "",
+                password: "",
+                role: "ADMIN",
+                permissions: ["MANAGE_EVENTS", "VIEW_BOOKING"],
+            });
+            showToast("Sub-admin created successfully!");
+            fetchTeamData();
+        } catch (err: any) {
+            alert(
+                err.response?.data?.message ||
+                    err.response?.data?.error ||
+                    "Failed to create admin",
+            );
+        }
+    };
+
+    const handleDeleteAdmin = async (id: string, name: string) => {
+        if (!confirm(`Remove admin "${name}"?`)) return;
+        try {
+            await adminAPI.deleteAdmin(id);
+            showToast(`Removed admin "${name}"`);
+            fetchTeamData();
+        } catch (err: any) {
+            alert(err.response?.data?.message || "Failed to delete admin");
+        }
+    };
 
     const handleLogout = () => {
         clearAuthData();
         window.location.reload();
     };
 
-    const handleSearchChange = (search: string) => {
-        setEventFilters((prev) => ({ ...prev, search, page: 1 }));
-    };
-
-    const handleSortChange = (
-        sortBy: "title" | "created_at" | "start_time",
-    ) => {
-        setEventFilters((prev) => ({
-            ...prev,
-            sortBy,
-            sortOrder: prev.sortBy === sortBy && prev.sortOrder === "asc"
-                ? "desc"
-                : "asc",
-            page: 1,
-        }));
-    };
-
-    const handlePageChange = (page: number) => {
-        setEventFilters((prev) => ({ ...prev, page }));
-    };
-
-    const getTotalPages = () => {
-        return Math.ceil(totalEvents / eventFilters.limit);
-    };
-
-    const formatCurrency = (amount: number) => {
-        return new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency: "USD",
-        }).format(amount);
-    };
-
-    const formatDate = (dateString: string) => {
-        return new Date(dateString).toLocaleDateString("en-US", {
-            year: "numeric",
+    const formatDate = (d: string) =>
+        new Date(d).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
+            year: "numeric",
             hour: "2-digit",
             minute: "2-digit",
         });
-    };
 
-    const getStatusColor = (status: string) => {
-        switch (status.toLowerCase()) {
-            case "active":
-            case "published":
-                return "bg-green-100 text-green-800";
-            case "draft":
-                return "bg-yellow-100 text-yellow-800";
-            case "cancelled":
-                return "bg-red-100 text-red-800";
+    const getStatusBadge = (status: string) => {
+        switch (status?.toUpperCase()) {
+            case "STARTED":
+            case "PUBLISHED":
+                return "bg-emerald-100 text-emerald-900 border border-emerald-200";
+            case "CREATED":
+            case "DRAFT":
+                return "bg-amber-100 text-amber-900 border border-amber-200";
+            case "COMPLETED":
+                return "bg-stone-200 text-stone-800 border border-stone-300";
+            case "CANCELLED":
+                return "bg-rose-100 text-rose-900 border border-rose-200";
             default:
-                return "bg-gray-100 text-gray-800";
+                return "bg-stone-100 text-stone-700";
         }
     };
 
-    const adminUser = getAdminUser();
+    const totalPages = Math.max(
+        1,
+        Math.ceil(totalEventsCount / eventFilters.limit),
+    );
+
+    const navItems = [
+        { id: "dashboard", label: "Command Center", code: "01" },
+        { id: "events", label: "Box Office", code: "02" },
+        { id: "checkin", label: "Gate Check-In", code: "03" },
+        { id: "team", label: "Team & RBAC", code: "04" },
+        { id: "settings", label: "Node Settings", code: "05" },
+    ] as const;
+
+    const filteredBookings = eventBookings.filter((b) => {
+        if (!attendeeSearch.trim()) return true;
+        const q = attendeeSearch.toLowerCase();
+        return (
+            `${b.first_name} ${b.last_name}`.toLowerCase().includes(q) ||
+            b.user_email.toLowerCase().includes(q)
+        );
+    });
+
+    const chartEvents = allEventsList.slice(0, 6);
 
     return (
-        <Layout>
-            <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-7xl">
-                {/* Header */}
-                <div className="flex justify-between items-center mb-8">
-                    <div>
-                        <h1 className="font-bold text-black text-3xl">
-                            Admin Panel
-                        </h1>
-                        <p className="mt-2 text-gray-600">
-                            Welcome back,{" "}
-                            {adminUser?.name || adminUser?.username || "Admin"}!
-                        </p>
+        <div className="flex bg-[#faf8f5] min-h-screen">
+            {/* Persistent Dark Forest Sidebar (Desktop) */}
+            <aside className="hidden lg:flex flex-col justify-between bg-[#143326] border-[#1f4938] border-r w-72 shrink-0 text-[#faf8f5]">
+                <div>
+                    <div className="p-6 border-[#1f4938] border-b">
+                        <Link to="/" className="flex items-center space-x-3">
+                            <div className="flex justify-center items-center bg-[#faf8f5] rounded-xl w-9 h-9 font-display font-bold text-[#143326] text-lg">
+                                E
+                            </div>
+                            <div>
+                                <span className="block font-display font-bold text-lg leading-none">
+                                    Everato
+                                </span>
+                                <span className="font-mono text-[10px] text-amber-400 uppercase tracking-widest">
+                                    Host Console
+                                </span>
+                            </div>
+                        </Link>
                     </div>
-                    <button
-                        onClick={handleLogout}
-                        className="btn-secondary"
-                    >
-                        Logout
-                    </button>
-                </div>
 
-                {/* Navigation Tabs */}
-                <div className="mb-8 border-gray-200 border-b">
-                    <nav className="flex space-x-8">
-                        {[
-                            { id: "dashboard", label: "Dashboard", icon: "📊" },
-                            { id: "events", label: "Events", icon: "🎫" },
-                            { id: "settings", label: "Settings", icon: "⚙️" },
-                        ].map((tab) => (
-                            <button
-                                key={tab.id}
-                                onClick={() =>
-                                    setActiveTab(
-                                        tab.id as
-                                            | "dashboard"
-                                            | "events"
-                                            | "settings",
-                                    )}
-                                className={`py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
-                                    activeTab === tab.id
-                                        ? "border-black text-black"
-                                        : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
-                                }`}
-                            >
-                                {tab.icon} {tab.label}
-                            </button>
-                        ))}
+                    <nav className="space-y-1.5 p-4">
+                        {navItems.map((item) => {
+                            const active = activeTab === item.id;
+                            return (
+                                <button
+                                    key={item.id}
+                                    onClick={() => setActiveTab(item.id)}
+                                    className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                                        active
+                                            ? "bg-[#1b4332] text-white border border-[#2d6a4f] shadow-sm"
+                                            : "text-[#b7c7be] hover:bg-[#1b4332]/50 hover:text-white"
+                                    }`}
+                                >
+                                    <span>{item.label}</span>
+                                    <span
+                                        className={`font-mono text-[11px] ${
+                                            active
+                                                ? "text-amber-400"
+                                                : "text-[#6f8c7d]"
+                                        }`}
+                                    >
+                                        {item.code}
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </nav>
                 </div>
 
-                {/* Tab Content */}
-                {activeTab === "dashboard" && (
-                    <div>
-                        {/* Stats Cards */}
-                        {loading
-                            ? (
-                                <div className="gap-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 mb-8">
-                                    {[1, 2, 3, 4].map((i) => (
-                                        <div
-                                            key={i}
-                                            className="card loading"
-                                        >
-                                            <div className="bg-gray-200 mb-2 h-4">
-                                            </div>
-                                            <div className="bg-gray-200 h-6">
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )
-                            : (
-                                <div className="gap-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 mb-8">
-                                    <div className="card">
-                                        <div className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                                            Total Events
-                                        </div>
-                                        <div className="font-bold text-black text-3xl">
-                                            {stats.totalEvents}
-                                        </div>
-                                    </div>
-                                    <div className="card">
-                                        <div className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                                            Tickets Sold
-                                        </div>
-                                        <div className="font-bold text-black text-3xl">
-                                            {stats.totalTicketsSold
-                                                .toLocaleString()}
-                                        </div>
-                                    </div>
-                                    <div className="card">
-                                        <div className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                                            Total Revenue
-                                        </div>
-                                        <div className="font-bold text-black text-3xl">
-                                            {formatCurrency(stats.totalRevenue)}
-                                        </div>
-                                    </div>
-                                    <div className="card">
-                                        <div className="mb-2 font-medium text-gray-500 text-sm uppercase tracking-wide">
-                                            Upcoming Events
-                                        </div>
-                                        <div className="font-bold text-black text-3xl">
-                                            {stats.upcomingEvents}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
+                <div className="p-4 border-[#1f4938] border-t">
+                    <div className="bg-[#1b4332]/70 mb-3 p-3.5 border border-[#2d6a4f]/50 rounded-xl">
+                        <p className="font-semibold text-white text-sm truncate">
+                            {currentAdmin?.name || currentAdmin?.username}
+                        </p>
+                        <p className="font-mono text-[#9cb3a7] text-[11px] truncate">
+                            {currentAdmin?.email}
+                        </p>
+                        <span className="inline-block bg-amber-500/20 mt-2 px-2 py-0.5 rounded font-mono text-[10px] text-amber-300 uppercase">
+                            {currentAdmin?.role || "ADMIN"}
+                        </span>
+                    </div>
+                    <div className="flex gap-2">
+                        <Link
+                            to="/"
+                            className="flex-1 bg-[#1b4332] hover:bg-[#245742] py-2 rounded-lg font-mono text-[#d6e2db] text-xs text-center transition-colors"
+                        >
+                            Public Site
+                        </Link>
+                        <button
+                            onClick={handleLogout}
+                            className="flex-1 bg-rose-950/60 hover:bg-rose-900/80 py-2 border border-rose-800/40 rounded-lg font-mono text-rose-200 text-xs transition-colors cursor-pointer"
+                        >
+                            Sign Out
+                        </button>
+                    </div>
+                </div>
+            </aside>
 
-                        {/* Recent Events */}
-                        <div className="bg-white shadow-sm card">
-                            <div className="flex justify-between items-center px-6 py-4 border-b border-b-gray-500">
-                                <h2 className="font-bold text-black text-xl">
-                                    Recent Events
-                                </h2>
-                                <Link
-                                    to="/create-event"
-                                    className="text-sm btn-primary"
+            {/* Main Workspace */}
+            <div className="flex flex-col flex-1 min-w-0">
+                {/* Top Command Bar */}
+                <header className="top-0 z-30 sticky flex justify-between items-center bg-[#faf8f5]/90 backdrop-blur-md px-4 sm:px-8 py-4 border-[#dfd9cf] border-b">
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => setMobileNavOpen(!mobileNavOpen)}
+                            className="lg:hidden p-2 border border-[#dfd9cf] rounded-lg text-stone-700"
+                        >
+                            ☰
+                        </button>
+                        <div>
+                            <span className="font-mono text-[11px] text-amber-700 uppercase tracking-widest">
+                                Operations //{" "}
+                                {navItems.find((n) => n.id === activeTab)?.code}
+                            </span>
+                            <h1 className="font-display font-bold text-stone-900 text-2xl">
+                                {navItems.find((n) => n.id === activeTab)
+                                    ?.label}
+                            </h1>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => setActiveTab("checkin")}
+                            className="hidden sm:inline-flex text-sm btn-secondary"
+                        >
+                            Gate Scanner
+                        </button>
+                        <Link to="/create-event" className="text-sm btn-primary">
+                            + New Event
+                        </Link>
+                    </div>
+                </header>
+
+                {/* Mobile Sidebar Drawer */}
+                {mobileNavOpen && (
+                    <div className="lg:hidden bg-[#143326] p-4 text-white">
+                        <div className="flex flex-wrap gap-2">
+                            {navItems.map((item) => (
+                                <button
+                                    key={item.id}
+                                    onClick={() => {
+                                        setActiveTab(item.id);
+                                        setMobileNavOpen(false);
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
+                                        activeTab === item.id
+                                            ? "bg-amber-600 text-white"
+                                            : "bg-[#1b4332] text-[#d6e2db]"
+                                    }`}
                                 >
-                                    Create Event
-                                </Link>
-                            </div>
-
-                            {loading
-                                ? (
-                                    <div className="p-6">
-                                        <div className="space-y-4">
-                                            {[1, 2, 3].map((i) => (
-                                                <div
-                                                    key={i}
-                                                    className="bg-gray-200 h-16 animate-pulse"
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-                                )
-                                : recentEvents.length === 0
-                                ? (
-                                    <div className="p-6 text-center">
-                                        <p className="mb-4 text-gray-500">
-                                            No events found
-                                        </p>
-                                        <Link
-                                            to="/create-event"
-                                            className="btn-primary"
-                                        >
-                                            Create Your First Event
-                                        </Link>
-                                    </div>
-                                )
-                                : (
-                                    <div className="divide-y divide-gray-300">
-                                        {recentEvents.map((event) => (
-                                            <div
-                                                key={event.id}
-                                                className="hover:bg-gray-50 px-6 py-4 transition-colors duration-200"
-                                            >
-                                                <div className="flex justify-between items-center">
-                                                    <div className="flex-1">
-                                                        <div className="flex items-center space-x-3">
-                                                            <h3 className="font-semibold text-black">
-                                                                {event.title}
-                                                            </h3>
-                                                            <span
-                                                                className={`px-2 py-1 text-xs font-medium uppercase tracking-wide rounded ${
-                                                                    getStatusColor(
-                                                                        event
-                                                                            .status,
-                                                                    )
-                                                                }`}
-                                                            >
-                                                                {event.status}
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex items-center space-x-4 mt-1 text-gray-500 text-sm">
-                                                            <span>
-                                                                📅 {formatDate(
-                                                                    event
-                                                                        .start_time,
-                                                                )}
-                                                            </span>
-                                                            <span>
-                                                                📍{" "}
-                                                                {event.location}
-                                                            </span>
-                                                            <span>
-                                                                🎫 {event
-                                                                    .total_seats -
-                                                                    event
-                                                                        .available_seats}
-                                                                {" "}
-                                                                / {event
-                                                                    .total_seats}
-                                                                {" "}
-                                                                sold
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                                    {item.label}
+                                </button>
+                            ))}
                         </div>
                     </div>
                 )}
 
-                {activeTab === "events" && (
-                    <div className="space-y-6">
-                        <div className="flex justify-between items-center">
-                            <h2 className="font-bold text-black text-2xl">
-                                Event Management
-                            </h2>
-                            <Link to="/create-event" className="btn-primary">
-                                Create New Event
-                            </Link>
-                        </div>
+                {/* Toast */}
+                {actionMessage && (
+                    <div className="right-6 bottom-6 z-50 fixed bg-[#143326] shadow-xl px-5 py-3 border border-[#2d6a4f] rounded-xl font-medium text-[#faf8f5] text-sm">
+                        {actionMessage}
+                    </div>
+                )}
 
-                        <div className="card">
-                            <div className="px-6 py-4 border-b">
-                                <div className="flex justify-between items-center">
-                                    <h3 className="font-semibold text-black text-lg">
-                                        All Events
-                                    </h3>
-                                    <div className="text-gray-500 text-sm">
-                                        {totalEvents} total events
+                {/* Content */}
+                <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+                    {/* 01: COMMAND CENTER OVERVIEW */}
+                    {activeTab === "dashboard" && (
+                        <div className="space-y-8">
+                            {/* KPI Row */}
+                            <div className="gap-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+                                <div className="card">
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                            Gross Revenue
+                                        </span>
+                                        <span className="bg-emerald-100 px-2 py-0.5 rounded font-mono text-[10px] text-emerald-900">
+                                            CONFIRMED
+                                        </span>
                                     </div>
+                                    <p className="mt-3 font-display font-bold text-[#1b4332] text-4xl tabular-nums">
+                                        $
+                                        {loading
+                                            ? "..."
+                                            : Number(stats.total_revenue || 0)
+                                                .toLocaleString("en-US", {
+                                                    minimumFractionDigits: 2,
+                                                    maximumFractionDigits: 2,
+                                                })}
+                                    </p>
+                                    <p className="mt-2 font-mono text-stone-400 text-xs">
+                                        {stats.total_bookings} settled orders
+                                    </p>
                                 </div>
 
-                                {/* Search and Filters */}
-                                <div className="flex sm:flex-row flex-col gap-4 mt-4">
-                                    {/* Search Input */}
-                                    <div className="flex-1">
-                                        <input
-                                            type="text"
-                                            placeholder="Search events..."
-                                            value={eventFilters.search}
-                                            onChange={(e) =>
-                                                handleSearchChange(
-                                                    e.target.value,
-                                                )}
-                                            className="input-field"
-                                        />
+                                <div className="card">
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                            Passes Issued
+                                        </span>
+                                        <span className="bg-amber-100 px-2 py-0.5 rounded font-mono text-[10px] text-amber-900">
+                                            QR ACTIVE
+                                        </span>
+                                    </div>
+                                    <p className="mt-3 font-display font-bold text-stone-900 text-4xl tabular-nums">
+                                        {loading
+                                            ? "..."
+                                            : stats.total_tickets_sold}
+                                    </p>
+                                    <p className="mt-2 font-mono text-stone-400 text-xs">
+                                        HMAC-signed digital tickets
+                                    </p>
+                                </div>
+
+                                <div className="card">
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                            Events Catalog
+                                        </span>
+                                        <span className="bg-stone-100 px-2 py-0.5 rounded font-mono text-[10px] text-stone-700">
+                                            {stats.active_events} LIVE
+                                        </span>
+                                    </div>
+                                    <p className="mt-3 font-display font-bold text-stone-900 text-4xl tabular-nums">
+                                        {loading ? "..." : stats.total_events}
+                                    </p>
+                                    <p className="mt-2 font-mono text-stone-400 text-xs">
+                                        {stats.upcoming_events} upcoming •{" "}
+                                        {stats.created_events} drafts
+                                    </p>
+                                </div>
+
+                                <div className="card">
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                            Community
+                                        </span>
+                                        <span className="bg-stone-100 px-2 py-0.5 rounded font-mono text-[10px] text-stone-700">
+                                            USERS
+                                        </span>
+                                    </div>
+                                    <p className="mt-3 font-display font-bold text-stone-900 text-4xl tabular-nums">
+                                        {loading ? "..." : stats.total_users}
+                                    </p>
+                                    <p className="mt-2 font-mono text-stone-400 text-xs">
+                                        Registered attendee accounts
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Capacity Visualization + Live Feed */}
+                            <div className="gap-6 grid grid-cols-1 lg:grid-cols-12">
+                                <div className="lg:col-span-7 card">
+                                    <div className="flex justify-between items-center mb-6">
+                                        <div>
+                                            <span className="font-mono text-[11px] text-amber-700 uppercase tracking-widest">
+                                                Inventory Telemetry
+                                            </span>
+                                            <h2 className="font-display font-bold text-stone-900 text-xl">
+                                                Event Seat Capacity
+                                            </h2>
+                                        </div>
+                                        <button
+                                            onClick={() => setActiveTab("events")}
+                                            className="font-mono font-semibold text-[#1b4332] hover:underline text-xs cursor-pointer"
+                                        >
+                                            Full Box Office →
+                                        </button>
                                     </div>
 
-                                    {/* Sort Dropdown */}
-                                    <div className="flex gap-2">
-                                        <select
-                                            value={eventFilters.sortBy}
-                                            onChange={(e) =>
-                                                handleSortChange(
-                                                    e.target.value as
-                                                        | "title"
-                                                        | "created_at"
-                                                        | "start_time",
-                                                )}
-                                            className="input-field"
-                                        >
-                                            <option value="created_at">
-                                                Sort by Created
-                                            </option>
-                                            <option value="title">
-                                                Sort by Name
-                                            </option>
-                                            <option value="start_time">
-                                                Sort by Start Date
-                                            </option>
-                                        </select>
+                                    {chartEvents.length === 0
+                                        ? (
+                                            <p className="py-10 text-stone-500 text-sm text-center">
+                                                No event data available.
+                                            </p>
+                                        )
+                                        : (
+                                            <div className="space-y-4">
+                                                {chartEvents.map((ev) => {
+                                                    const booked = Math.max(
+                                                        0,
+                                                        ev.total_seats -
+                                                            ev.available_seats,
+                                                    );
+                                                    const pct = ev.total_seats > 0
+                                                        ? Math.round(
+                                                            (booked /
+                                                                ev.total_seats) *
+                                                                100,
+                                                        )
+                                                        : 0;
+                                                    return (
+                                                        <div key={ev.id}>
+                                                            <div className="flex justify-between items-center mb-1.5 text-xs">
+                                                                <span className="font-semibold text-stone-800 truncate max-w-[60%]">
+                                                                    {ev.title}
+                                                                </span>
+                                                                <span className="font-mono text-stone-500 tabular-nums">
+                                                                    {ev.available_seats}{" "}
+                                                                    /{" "}
+                                                                    {ev.total_seats}{" "}
+                                                                    open ({pct}%
+                                                                    used)
+                                                                </span>
+                                                            </div>
+                                                            <div className="bg-[#f3efea] rounded-full w-full h-2.5 overflow-hidden">
+                                                                <div
+                                                                    className="bg-gradient-to-r from-[#1b4332] to-amber-600 rounded-full h-full transition-all"
+                                                                    style={{
+                                                                        width:
+                                                                            `${Math.max(
+                                                                                4,
+                                                                                pct,
+                                                                            )}%`,
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                </div>
 
+                                <div className="flex flex-col justify-between lg:col-span-5 bg-forest-grid p-7 rounded-2xl text-[#faf8f5]">
+                                    <div>
+                                        <span className="font-mono font-semibold text-amber-400 text-xs uppercase tracking-widest">
+                                            Gate Operations
+                                        </span>
+                                        <h2 className="mt-2 mb-3 font-display font-bold text-2xl">
+                                            Ready for Door Check-In?
+                                        </h2>
+                                        <p className="mb-6 text-[#b7c7be] text-sm leading-relaxed">
+                                            Validate attendee passes in real
+                                            time using any{" "}
+                                            <code className="bg-[#1b4332] px-1.5 py-0.5 rounded font-mono text-amber-300 text-xs">
+                                                EVT-XXXXXXXX
+                                            </code>{" "}
+                                            serial or scanned QR payload.
+                                        </p>
+                                    </div>
+                                    <div className="space-y-3">
                                         <button
                                             onClick={() =>
-                                                setEventFilters((prev) => ({
-                                                    ...prev,
-                                                    sortOrder:
-                                                        prev.sortOrder === "asc"
-                                                            ? "desc"
-                                                            : "asc",
-                                                }))}
-                                            className="hover:bg-gray-50 px-3 py-2 border border-gray-300 rounded-md transition-colors"
-                                            title={`Sort ${
-                                                eventFilters.sortOrder === "asc"
-                                                    ? "Descending"
-                                                    : "Ascending"
-                                            }`}
+                                                setActiveTab("checkin")}
+                                            className="w-full btn-amber"
                                         >
-                                            {eventFilters.sortOrder === "asc"
-                                                ? "↑"
-                                                : "↓"}
+                                            Launch Gate Scanner →
+                                        </button>
+                                        <Link
+                                            to="/create-event"
+                                            className="block bg-[#1b4332] hover:bg-[#245742] py-3 border border-[#2d6a4f] rounded-xl font-semibold text-white text-sm text-center transition-colors"
+                                        >
+                                            + Publish New Event
+                                        </Link>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 02: BOX OFFICE / EVENTS */}
+                    {activeTab === "events" && (
+                        <div className="space-y-6">
+                            <div className="flex sm:flex-row flex-col justify-between gap-4 card">
+                                <input
+                                    type="text"
+                                    placeholder="Search events by title or slug..."
+                                    className="sm:max-w-sm input-field"
+                                    value={eventFilters.search}
+                                    onChange={(e) =>
+                                        setEventFilters((prev) => ({
+                                            ...prev,
+                                            search: e.target.value,
+                                            page: 1,
+                                        }))}
+                                />
+                                <div className="flex gap-3">
+                                    <select
+                                        className="input-field"
+                                        value={eventFilters.sortBy}
+                                        onChange={(e) =>
+                                            setEventFilters((prev) => ({
+                                                ...prev,
+                                                sortBy: e.target.value as any,
+                                            }))}
+                                    >
+                                        <option value="start_time">
+                                            Event Date
+                                        </option>
+                                        <option value="created_at">
+                                            Created Date
+                                        </option>
+                                        <option value="title">Title</option>
+                                    </select>
+                                    <select
+                                        className="input-field"
+                                        value={eventFilters.sortOrder}
+                                        onChange={(e) =>
+                                            setEventFilters((prev) => ({
+                                                ...prev,
+                                                sortOrder: e.target
+                                                    .value as any,
+                                            }))}
+                                    >
+                                        <option value="desc">Newest</option>
+                                        <option value="asc">Oldest</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="overflow-x-auto card p-0">
+                                {eventsLoading
+                                    ? (
+                                        <div className="p-12 text-stone-500 text-center">
+                                            Loading box office inventory...
+                                        </div>
+                                    )
+                                    : events.length === 0
+                                    ? (
+                                        <div className="p-12 text-stone-500 text-center">
+                                            No events found.
+                                        </div>
+                                    )
+                                    : (
+                                        <table className="w-full text-left border-collapse">
+                                            <thead>
+                                                <tr className="bg-[#f3efea] border-[#dfd9cf] border-b font-mono text-[11px] text-stone-600 uppercase tracking-wider">
+                                                    <th className="px-6 py-4">
+                                                        Event
+                                                    </th>
+                                                    <th className="px-6 py-4">
+                                                        Schedule
+                                                    </th>
+                                                    <th className="px-6 py-4">
+                                                        Inventory
+                                                    </th>
+                                                    <th className="px-6 py-4">
+                                                        Status
+                                                    </th>
+                                                    <th className="px-6 py-4 text-right">
+                                                        Controls
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-[#efeae2] text-sm">
+                                                {events.map((ev) => (
+                                                    <tr
+                                                        key={ev.id}
+                                                        className="hover:bg-[#faf8f5] transition-colors"
+                                                    >
+                                                        <td className="px-6 py-4">
+                                                            <Link
+                                                                to={`/events/${ev.slug}`}
+                                                                className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-base"
+                                                            >
+                                                                {ev.title}
+                                                            </Link>
+                                                            <p className="font-mono text-stone-400 text-xs">
+                                                                /{ev.slug}
+                                                            </p>
+                                                        </td>
+                                                        <td className="px-6 py-4 text-stone-600 text-xs">
+                                                            {formatDate(
+                                                                ev.start_time,
+                                                            )}
+                                                        </td>
+                                                        <td className="px-6 py-4 font-mono text-stone-700 text-xs tabular-nums">
+                                                            {ev.available_seats}{" "}
+                                                            / {ev.total_seats}
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span
+                                                                className={`px-2.5 py-1 rounded-full font-mono text-[11px] font-semibold ${
+                                                                    getStatusBadge(
+                                                                        ev.status,
+                                                                    )
+                                                                }`}
+                                                            >
+                                                                {ev.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 text-right">
+                                                            <div className="flex justify-end gap-2">
+                                                                {ev.status ===
+                                                                        "CREATED" && (
+                                                                    <button
+                                                                        onClick={() =>
+                                                                            handleEventAction(
+                                                                                "start",
+                                                                                ev.slug,
+                                                                                ev.title,
+                                                                            )}
+                                                                        className="bg-emerald-100 hover:bg-emerald-200 px-2.5 py-1 rounded-lg font-mono font-semibold text-emerald-900 text-xs cursor-pointer"
+                                                                    >
+                                                                        Publish
+                                                                    </button>
+                                                                )}
+                                                                {ev.status ===
+                                                                        "STARTED" && (
+                                                                    <button
+                                                                        onClick={() =>
+                                                                            handleEventAction(
+                                                                                "end",
+                                                                                ev.slug,
+                                                                                ev.title,
+                                                                            )}
+                                                                        className="bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg font-mono font-semibold text-amber-900 text-xs cursor-pointer"
+                                                                    >
+                                                                        End
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    onClick={() => {
+                                                                        setSelectedEventId(
+                                                                            ev.id,
+                                                                        );
+                                                                        setActiveTab(
+                                                                            "checkin",
+                                                                        );
+                                                                    }}
+                                                                    className="bg-[#f3efea] hover:bg-[#e7e2da] px-2.5 py-1 rounded-lg font-mono font-semibold text-stone-800 text-xs cursor-pointer"
+                                                                >
+                                                                    Roster
+                                                                </button>
+                                                                <Link
+                                                                    to={`/edit-event/${ev.slug}`}
+                                                                    className="bg-stone-100 hover:bg-stone-200 px-2.5 py-1 rounded-lg font-mono font-semibold text-stone-700 text-xs"
+                                                                >
+                                                                    Edit
+                                                                </Link>
+                                                                <button
+                                                                    onClick={() =>
+                                                                        handleEventAction(
+                                                                            "delete",
+                                                                            ev.slug,
+                                                                            ev.title,
+                                                                        )}
+                                                                    className="bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg font-mono font-semibold text-rose-800 text-xs cursor-pointer"
+                                                                >
+                                                                    Delete
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                            </div>
+
+                            {totalPages > 1 && (
+                                <div className="flex justify-between items-center">
+                                    <span className="font-mono text-stone-500 text-xs">
+                                        PAGE {eventFilters.page} OF {totalPages}
+                                    </span>
+                                    <div className="flex gap-2">
+                                        <button
+                                            disabled={eventFilters.page <= 1}
+                                            onClick={() =>
+                                                setEventFilters((p) => ({
+                                                    ...p,
+                                                    page: p.page - 1,
+                                                }))}
+                                            className="px-4 py-2 text-xs btn-secondary"
+                                        >
+                                            ← Prev
+                                        </button>
+                                        <button
+                                            disabled={eventFilters.page >=
+                                                totalPages}
+                                            onClick={() =>
+                                                setEventFilters((p) => ({
+                                                    ...p,
+                                                    page: p.page + 1,
+                                                }))}
+                                            className="px-4 py-2 text-xs btn-secondary"
+                                        >
+                                            Next →
                                         </button>
                                     </div>
                                 </div>
-                            </div>
-
-                            <div className="bg-yellow-50 p-4 border-b">
-                                <div className="text-sm">
-                                    Debug: eventsLoading={String(
-                                        eventsLoading,
-                                    )}, allEvents.length={allEvents.length},
-                                    totalEvents={totalEvents}
-                                </div>
-                            </div>
-                            {eventsLoading
-                                ? (
-                                    <div className="p-8 text-center">
-                                        <div className="text-gray-500">
-                                            Loading events...
-                                        </div>
-                                    </div>
-                                )
-                                : allEvents.length === 0
-                                ? (
-                                    <div className="p-8 text-center">
-                                        <div className="text-gray-500">
-                                            No events found
-                                        </div>
-                                        <div className="mt-2 text-gray-400 text-xs">
-                                            totalEvents:{" "}
-                                            {totalEvents}, eventsLoading:{" "}
-                                            {String(eventsLoading)}
-                                        </div>
-                                    </div>
-                                )
-                                : (
-                                    <div className="divide-y divide-gray-300">
-                                        {allEvents.map((event) => (
-                                            <div
-                                                key={event.id}
-                                                className="hover:bg-gray-50 px-6 py-4 transition-colors duration-200"
-                                            >
-                                                <div className="flex justify-between items-center">
-                                                    <div className="flex-1">
-                                                        <div className="flex items-center space-x-3">
-                                                            <h4 className="font-semibold text-black">
-                                                                {event.title}
-                                                            </h4>
-                                                            <span
-                                                                className={`px-2 py-1 text-xs font-medium uppercase tracking-wide rounded ${
-                                                                    getStatusColor(
-                                                                        event
-                                                                            .status,
-                                                                    )
-                                                                }`}
-                                                            >
-                                                                {event.status}
-                                                            </span>
-                                                        </div>
-                                                        <p className="mt-1 text-gray-600 text-sm line-clamp-2">
-                                                            {event.description}
-                                                        </p>
-                                                        <div className="flex items-center space-x-4 mt-2 text-gray-500 text-sm">
-                                                            <span>
-                                                                📅 {formatDate(
-                                                                    event
-                                                                        .start_time,
-                                                                )}
-                                                            </span>
-                                                            <span>
-                                                                📍{" "}
-                                                                {event.location}
-                                                            </span>
-                                                            <span>
-                                                                🎫 {event
-                                                                    .available_seats}
-                                                                {" "}
-                                                                / {event
-                                                                    .total_seats}
-                                                                {" "}
-                                                                available
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex space-x-2">
-                                                        <Link
-                                                            to={`/events/${event.slug}`}
-                                                            className="text-sm btn-secondary"
-                                                        >
-                                                            View
-                                                        </Link>
-                                                        <Link
-                                                            to={`/edit-event/${event.slug}`}
-                                                            className="text-sm btn-primary"
-                                                        >
-                                                            Edit
-                                                        </Link>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-
-                            {/* Pagination */}
-                            {!eventsLoading && allEvents.length > 0 &&
-                                getTotalPages() > 1 && (
-                                <div className="bg-gray-50 px-6 py-4 border-t">
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-gray-600 text-sm">
-                                            Showing {((eventFilters.page - 1) *
-                                                eventFilters.limit) + 1} to{" "}
-                                            {Math.min(
-                                                eventFilters.page *
-                                                    eventFilters.limit,
-                                                totalEvents,
-                                            )} of {totalEvents} events
-                                        </div>
-
-                                        <div className="flex space-x-2">
-                                            <button
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        eventFilters.page - 1,
-                                                    )}
-                                                disabled={eventFilters.page ===
-                                                    1}
-                                                className="hover:bg-white disabled:opacity-50 px-3 py-1 border border-gray-300 rounded transition-colors disabled:cursor-not-allowed"
-                                            >
-                                                Previous
-                                            </button>
-
-                                            {Array.from({
-                                                length: getTotalPages(),
-                                            }, (_, i) => i + 1).map((page) => (
-                                                <button
-                                                    key={page}
-                                                    onClick={() =>
-                                                        handlePageChange(page)}
-                                                    className={`px-3 py-1 border border-gray-300 rounded transition-colors ${
-                                                        page ===
-                                                                eventFilters
-                                                                    .page
-                                                            ? "bg-black text-white border-black"
-                                                            : "hover:bg-white"
-                                                    }`}
-                                                >
-                                                    {page}
-                                                </button>
-                                            ))}
-
-                                            <button
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        eventFilters.page + 1,
-                                                    )}
-                                                disabled={eventFilters.page ===
-                                                    getTotalPages()}
-                                                className="hover:bg-white disabled:opacity-50 px-3 py-1 border border-gray-300 rounded transition-colors disabled:cursor-not-allowed"
-                                            >
-                                                Next
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
                             )}
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {activeTab === "settings" && (
-                    <div className="space-y-6">
-                        <h2 className="font-bold text-black text-2xl">
-                            Admin Settings
-                        </h2>
+                    {/* 03: GATE CHECK-IN & ATTENDEES */}
+                    {activeTab === "checkin" && (
+                        <div className="gap-8 grid grid-cols-1 lg:grid-cols-12">
+                            {/* Left 5 Cols: Dark Gate Scanner Terminal */}
+                            <div className="space-y-6 lg:col-span-5">
+                                <div className="bg-forest-grid p-6 border border-[#2d6a4f] rounded-2xl text-[#faf8f5]">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <span className="font-mono font-semibold text-amber-400 text-xs uppercase tracking-widest">
+                                            Gate Terminal // Live
+                                        </span>
+                                        <span className="bg-emerald-500/20 px-2 py-0.5 rounded font-mono text-[10px] text-emerald-300">
+                                            READY
+                                        </span>
+                                    </div>
+                                    <h2 className="mb-2 font-display font-bold text-2xl">
+                                        Scan or Verify Pass
+                                    </h2>
+                                    <p className="mb-5 text-[#b7c7be] text-xs">
+                                        Enter an{" "}
+                                        <code className="font-mono text-amber-300">
+                                            EVT-...
+                                        </code>{" "}
+                                        serial or full QR payload to admit an
+                                        attendee.
+                                    </p>
 
-                        <div className="gap-6 grid grid-cols-1 lg:grid-cols-2">
+                                    <form
+                                        onSubmit={handleCheckInSubmit}
+                                        className="space-y-3"
+                                    >
+                                        <input
+                                            type="text"
+                                            placeholder="EVT-1A2B3C4D or EVERATO|..."
+                                            className="bg-[#0e261c] px-4 py-3 border border-[#2d6a4f] rounded-xl focus:outline-none focus:border-amber-400 w-full font-mono text-white placeholder-[#6f8c7d] text-sm"
+                                            value={ticketCode}
+                                            onChange={(e) =>
+                                                setTicketCode(e.target.value)}
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={checkinLoading}
+                                            className="w-full btn-amber"
+                                        >
+                                            {checkinLoading
+                                                ? "Verifying..."
+                                                : "Validate & Admit →"}
+                                        </button>
+                                    </form>
+
+                                    {checkinResult && (
+                                        <div
+                                            className={`mt-5 p-4 rounded-xl border text-sm ${
+                                                checkinResult.valid
+                                                    ? "bg-emerald-950/80 border-emerald-500 text-emerald-100"
+                                                    : checkinResult
+                                                            .already_checked_in
+                                                    ? "bg-amber-950/80 border-amber-500 text-amber-100"
+                                                    : "bg-rose-950/80 border-rose-500 text-rose-100"
+                                            }`}
+                                        >
+                                            <p className="font-display font-bold text-base">
+                                                {checkinResult.valid
+                                                    ? "✓ ADMITTED"
+                                                    : checkinResult
+                                                            .already_checked_in
+                                                    ? "⚠ ALREADY CHECKED IN"
+                                                    : "✕ INVALID PASS"}
+                                            </p>
+                                            <p className="mt-1 text-xs opacity-90">
+                                                {checkinResult.message}
+                                            </p>
+                                            {checkinResult.ticket && (
+                                                <div className="space-y-1 mt-3 pt-2 border-white/15 border-t font-mono text-xs">
+                                                    <p>
+                                                        {checkinResult.ticket
+                                                            .first_name}{" "}
+                                                        {checkinResult.ticket
+                                                            .last_name} (
+                                                        {checkinResult.ticket
+                                                            .user_email})
+                                                    </p>
+                                                    <p>
+                                                        {checkinResult.ticket
+                                                            .ticket_number}{" "}
+                                                        •{" "}
+                                                        {checkinResult.ticket
+                                                            .ticket_type_name}
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {recentScans.length > 0 && (
+                                    <div className="card">
+                                        <h3 className="mb-3 font-mono font-semibold text-stone-500 text-xs uppercase tracking-wider">
+                                            Recent Gate Activity
+                                        </h3>
+                                        <div className="space-y-2">
+                                            {recentScans.map((s, idx) => (
+                                                <div
+                                                    key={idx}
+                                                    className="flex justify-between items-center bg-[#faf8f5] px-3 py-2 border border-[#e7e2da] rounded-lg text-xs"
+                                                >
+                                                    <span className="font-mono font-semibold text-stone-800">
+                                                        {s.ticket
+                                                            ?.ticket_number ||
+                                                            "UNKNOWN"}
+                                                    </span>
+                                                    <span
+                                                        className={s.valid
+                                                            ? "text-emerald-700 font-semibold"
+                                                            : "text-amber-700 font-semibold"}
+                                                    >
+                                                        {s.valid
+                                                            ? "ADMITTED"
+                                                            : "FLAGGED"}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Right 7 Cols: Event Roster */}
+                            <div className="lg:col-span-7 card">
+                                <div className="flex sm:flex-row flex-col justify-between sm:items-center gap-4 mb-5">
+                                    <div>
+                                        <h2 className="font-display font-bold text-stone-900 text-xl">
+                                            Attendee Roster
+                                        </h2>
+                                        <p className="font-mono text-stone-500 text-xs">
+                                            Checked in:{" "}
+                                            <strong className="text-[#1b4332]">
+                                                {checkinStats.checked_in_count}
+                                            </strong>{" "}
+                                            / {checkinStats.total_tickets}{" "}
+                                            tickets
+                                        </p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <select
+                                            className="max-w-[210px] text-sm input-field"
+                                            value={selectedEventId}
+                                            onChange={(e) =>
+                                                setSelectedEventId(
+                                                    e.target.value,
+                                                )}
+                                        >
+                                            {allEventsList.map((ev) => (
+                                                <option
+                                                    key={ev.id}
+                                                    value={ev.id}
+                                                >
+                                                    {ev.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button
+                                            onClick={exportAttendeesCSV}
+                                            disabled={eventBookings.length ===
+                                                0}
+                                            className="px-3 py-2 text-xs btn-secondary shrink-0"
+                                        >
+                                            Export CSV
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <input
+                                    type="text"
+                                    placeholder="Filter attendees by name or email..."
+                                    className="mb-4 text-sm input-field"
+                                    value={attendeeSearch}
+                                    onChange={(e) =>
+                                        setAttendeeSearch(e.target.value)}
+                                />
+
+                                {bookingsLoading
+                                    ? (
+                                        <div className="py-12 text-stone-500 text-center">
+                                            Loading roster...
+                                        </div>
+                                    )
+                                    : filteredBookings.length === 0
+                                    ? (
+                                        <div className="py-12 text-stone-500 text-sm text-center">
+                                            No bookings found for this event.
+                                        </div>
+                                    )
+                                    : (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left border-collapse">
+                                                <thead>
+                                                    <tr className="border-[#dfd9cf] border-b font-mono text-[11px] text-stone-500 uppercase">
+                                                        <th className="py-3">
+                                                            Attendee
+                                                        </th>
+                                                        <th className="py-3">
+                                                            Status
+                                                        </th>
+                                                        <th className="py-3">
+                                                            Paid
+                                                        </th>
+                                                        <th className="py-3">
+                                                            Booked
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-[#efeae2] text-sm">
+                                                    {filteredBookings.map(
+                                                        (b) => (
+                                                            <tr key={b.id}>
+                                                                <td className="py-3">
+                                                                    <p className="font-semibold text-stone-900">
+                                                                        {b
+                                                                            .first_name}{" "}
+                                                                        {b
+                                                                            .last_name}
+                                                                    </p>
+                                                                    <p className="font-mono text-stone-400 text-xs">
+                                                                        {b
+                                                                            .user_email}
+                                                                    </p>
+                                                                </td>
+                                                                <td className="py-3">
+                                                                    <span
+                                                                        className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-semibold ${
+                                                                            b.status ===
+                                                                                    "CONFIRMED"
+                                                                                ? "bg-emerald-100 text-emerald-900"
+                                                                                : b.status ===
+                                                                                        "CANCELLED"
+                                                                                ? "bg-rose-100 text-rose-900"
+                                                                                : "bg-amber-100 text-amber-900"
+                                                                        }`}
+                                                                    >
+                                                                        {b
+                                                                            .status}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 font-mono font-semibold text-stone-800 tabular-nums">
+                                                                    $
+                                                                    {Number(
+                                                                        b
+                                                                            .final_amount ||
+                                                                            0,
+                                                                    ).toFixed(
+                                                                        2,
+                                                                    )}
+                                                                </td>
+                                                                <td className="py-3 text-stone-500 text-xs">
+                                                                    {formatDate(
+                                                                        b
+                                                                            .created_at,
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        ),
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 04: TEAM & RBAC */}
+                    {activeTab === "team" && (
+                        <div className="space-y-6">
+                            <div className="flex justify-between items-center">
+                                <div>
+                                    <h2 className="font-display font-bold text-stone-900 text-2xl">
+                                        Organizers &amp; Sub-Admins
+                                    </h2>
+                                    <p className="text-stone-500 text-sm">
+                                        Role-based access control for event
+                                        staff and door managers.
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() =>
+                                        setShowNewAdminForm(!showNewAdminForm)}
+                                    className="btn-primary"
+                                >
+                                    {showNewAdminForm
+                                        ? "Cancel"
+                                        : "+ Add Team Member"}
+                                </button>
+                            </div>
+
+                            {showNewAdminForm && (
+                                <form
+                                    onSubmit={handleCreateAdmin}
+                                    className="space-y-4 card"
+                                >
+                                    <h3 className="font-display font-bold text-stone-900 text-lg">
+                                        Create Sub-Admin Account
+                                    </h3>
+                                    <div className="gap-4 grid grid-cols-1 sm:grid-cols-2">
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Full Name"
+                                            className="input-field"
+                                            value={newAdmin.name}
+                                            onChange={(e) =>
+                                                setNewAdmin((p) => ({
+                                                    ...p,
+                                                    name: e.target.value,
+                                                }))}
+                                        />
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="Username"
+                                            className="input-field"
+                                            value={newAdmin.username}
+                                            onChange={(e) =>
+                                                setNewAdmin((p) => ({
+                                                    ...p,
+                                                    username: e.target.value,
+                                                }))}
+                                        />
+                                        <input
+                                            type="email"
+                                            required
+                                            placeholder="Email"
+                                            className="input-field"
+                                            value={newAdmin.email}
+                                            onChange={(e) =>
+                                                setNewAdmin((p) => ({
+                                                    ...p,
+                                                    email: e.target.value,
+                                                }))}
+                                        />
+                                        <input
+                                            type="password"
+                                            required
+                                            placeholder="Password (min 8 chars)"
+                                            className="input-field"
+                                            value={newAdmin.password}
+                                            onChange={(e) =>
+                                                setNewAdmin((p) => ({
+                                                    ...p,
+                                                    password: e.target.value,
+                                                }))}
+                                        />
+                                        <select
+                                            className="input-field"
+                                            value={newAdmin.role}
+                                            onChange={(e) =>
+                                                setNewAdmin((p) => ({
+                                                    ...p,
+                                                    role: e.target.value,
+                                                }))}
+                                        >
+                                            {availableRoles.map((r) => (
+                                                <option key={r} value={r}>
+                                                    {r}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    {availablePermissions.length > 0 && (
+                                        <div>
+                                            <p className="mb-2 font-mono font-medium text-stone-600 text-xs uppercase">
+                                                Permissions
+                                            </p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {availablePermissions.map(
+                                                    (perm) => (
+                                                        <label
+                                                            key={perm}
+                                                            className="flex items-center gap-1.5 bg-[#faf8f5] px-3 py-1.5 border border-[#dfd9cf] rounded-lg font-mono text-xs cursor-pointer"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={newAdmin
+                                                                    .permissions
+                                                                    .includes(
+                                                                        perm,
+                                                                    )}
+                                                                onChange={(
+                                                                    e,
+                                                                ) => {
+                                                                    setNewAdmin(
+                                                                        (p) => ({
+                                                                            ...p,
+                                                                            permissions:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked
+                                                                                    ? [
+                                                                                        ...p
+                                                                                            .permissions,
+                                                                                        perm,
+                                                                                    ]
+                                                                                    : p
+                                                                                        .permissions
+                                                                                        .filter(
+                                                                                            (
+                                                                                                x,
+                                                                                            ) =>
+                                                                                                x !==
+                                                                                                    perm,
+                                                                                        ),
+                                                                        }),
+                                                                    );
+                                                                }}
+                                                            />
+                                                            <span>{perm}</span>
+                                                        </label>
+                                                    ),
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                    <button
+                                        type="submit"
+                                        className="btn-primary"
+                                    >
+                                        Create Admin
+                                    </button>
+                                </form>
+                            )}
+
+                            <div className="gap-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                                {admins.map((adm) => (
+                                    <div key={adm.id} className="card">
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div>
+                                                <h3 className="font-display font-bold text-stone-900 text-lg">
+                                                    {adm.name || adm.username}
+                                                </h3>
+                                                <p className="font-mono text-stone-500 text-xs">
+                                                    {adm.email}
+                                                </p>
+                                            </div>
+                                            <span className="bg-emerald-100 px-2.5 py-1 rounded-full font-mono font-semibold text-emerald-900 text-[10px]">
+                                                {adm.role}
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 mb-4">
+                                            {(adm.permissions || []).slice(
+                                                0,
+                                                4,
+                                            ).map((p) => (
+                                                <span
+                                                    key={p}
+                                                    className="bg-[#f3efea] px-2 py-0.5 rounded font-mono text-[10px] text-stone-700"
+                                                >
+                                                    {p}
+                                                </span>
+                                            ))}
+                                        </div>
+                                        {adm.id !== currentAdmin?.id && (
+                                            <button
+                                                onClick={() =>
+                                                    handleDeleteAdmin(
+                                                        adm.id,
+                                                        adm.name ||
+                                                            adm.username,
+                                                    )}
+                                                className="font-mono font-semibold text-rose-700 hover:text-rose-900 text-xs cursor-pointer"
+                                            >
+                                                Remove Access
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* 05: NODE SETTINGS */}
+                    {activeTab === "settings" && (
+                        <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
                             <div className="card">
-                                <h3 className="mb-4 font-semibold text-black text-lg">
-                                    Profile Information
-                                </h3>
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="block mb-1 font-medium text-gray-700 text-sm">
-                                            Name
-                                        </label>
-                                        <p className="text-gray-900">
-                                            {adminUser?.name || "Not set"}
-                                        </p>
+                                <h2 className="mb-4 font-display font-bold text-stone-900 text-xl">
+                                    Self-Hosted Node
+                                </h2>
+                                <div className="space-y-3 text-sm">
+                                    <div className="flex justify-between py-2.5 border-[#efeae2] border-b">
+                                        <span className="text-stone-500">
+                                            Organization
+                                        </span>
+                                        <span className="font-semibold text-stone-900">
+                                            {serverInfo.org_name || "Everato"}
+                                        </span>
                                     </div>
-                                    <div>
-                                        <label className="block mb-1 font-medium text-gray-700 text-sm">
-                                            Username
-                                        </label>
-                                        <p className="text-gray-900">
-                                            {adminUser?.username}
-                                        </p>
+                                    <div className="flex justify-between py-2.5 border-[#efeae2] border-b">
+                                        <span className="text-stone-500">
+                                            Binary Version
+                                        </span>
+                                        <span className="font-mono text-stone-900">
+                                            {serverInfo.version || "1.0.0"}
+                                        </span>
                                     </div>
-                                    <div>
-                                        <label className="block mb-1 font-medium text-gray-700 text-sm">
-                                            Email
-                                        </label>
-                                        <p className="text-gray-900">
-                                            {adminUser?.email}
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label className="block mb-1 font-medium text-gray-700 text-sm">
-                                            Role
-                                        </label>
-                                        <p className="text-gray-900">
-                                            {adminUser?.role}
-                                        </p>
+                                    <div className="flex justify-between py-2.5">
+                                        <span className="text-stone-500">
+                                            API Prefix
+                                        </span>
+                                        <span className="font-mono text-stone-900">
+                                            {serverInfo.api || "/api/v1"}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
 
                             <div className="card">
-                                <h3 className="mb-4 font-semibold text-black text-lg">
-                                    Quick Actions
-                                </h3>
-                                <div className="space-y-3">
-                                    <Link
-                                        to="/create-event"
-                                        className="block w-full text-center btn-primary"
-                                    >
-                                        Create New Event
-                                    </Link>
-                                    <Link
-                                        to="/events"
-                                        className="block w-full text-center btn-secondary"
-                                    >
-                                        View All Events
-                                    </Link>
-                                    <Link
-                                        to="/dashboard"
-                                        className="block w-full text-center btn-secondary"
-                                    >
-                                        Public Dashboard
-                                    </Link>
-                                    <button
-                                        onClick={handleLogout}
-                                        className="w-full btn-danger"
-                                    >
-                                        Logout
-                                    </button>
+                                <h2 className="mb-4 font-display font-bold text-stone-900 text-xl">
+                                    Active Session
+                                </h2>
+                                <div className="space-y-3 text-sm">
+                                    <div className="flex justify-between py-2.5 border-[#efeae2] border-b">
+                                        <span className="text-stone-500">
+                                            Operator
+                                        </span>
+                                        <span className="font-semibold text-stone-900">
+                                            {currentAdmin?.name}
+                                        </span>
+                                    </div>
+                                    <div className="flex justify-between py-2.5 border-[#efeae2] border-b">
+                                        <span className="text-stone-500">
+                                            Email
+                                        </span>
+                                        <span className="font-mono text-stone-900">
+                                            {currentAdmin?.email}
+                                        </span>
+                                    </div>
+                                    <div className="flex justify-between py-2.5">
+                                        <span className="text-stone-500">
+                                            Role
+                                        </span>
+                                        <span className="font-mono font-semibold text-[#1b4332]">
+                                            {currentAdmin?.role}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                )}
+                    )}
+                </main>
             </div>
-        </Layout>
+        </div>
     );
 }
 
-// Main Admin Page Component
 export default function AdminPage() {
     const [authenticated, setAuthenticated] = useState(false);
-    const [loading, setLoading] = useState(true);
+    const [checking, setChecking] = useState(true);
 
     useEffect(() => {
-        const checkAuth = async () => {
-            try {
-                setAuthenticated(isAuthenticated());
-            } catch (error) {
-                console.error("Auth check failed:", error);
-                setAuthenticated(false);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        checkAuth();
+        setAuthenticated(isAuthenticated());
+        setChecking(false);
     }, []);
 
-    const handleLoginSuccess = () => {
-        setAuthenticated(true);
-    };
-
-    if (loading) {
+    if (checking) {
         return (
-            <div className="flex justify-center items-center min-h-screen">
-                <div className="text-center">
-                    <div className="mx-auto mb-4 border-t-2 border-black rounded-full w-8 h-8 animate-spin">
-                    </div>
-                    <p className="text-gray-600">Loading...</p>
-                </div>
+            <div className="flex justify-center items-center bg-[#faf8f5] min-h-screen font-mono text-stone-500 text-sm">
+                INITIALIZING HOST CONSOLE...
             </div>
         );
     }
 
-    return authenticated
-        ? <AdminDashboard />
-        : <LoginForm onLoginSuccess={handleLoginSuccess} />;
+    if (!authenticated) {
+        return <LoginForm onLoginSuccess={() => setAuthenticated(true)} />;
+    }
+
+    return <AdminDashboard />;
 }

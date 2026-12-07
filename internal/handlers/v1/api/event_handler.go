@@ -282,14 +282,7 @@ func (h *EventHandler) UpdateEventBySlug(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// TODO: Implement event update by slug functionality
-	// For now, return not implemented
-	wr.Status(http.StatusNotImplemented).Json(
-		utils.M{
-			"message": "Event update by slug not yet implemented",
-			"error":   "This endpoint is currently under development",
-		},
-	)
+	event.UpdateEventBySlug(wr, h.Repo, h.Conn)
 }
 
 // DeleteEventBySlug handles requests to delete an event by its slug.
@@ -321,14 +314,7 @@ func (h *EventHandler) DeleteEventBySlug(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// TODO: Implement event deletion by slug functionality
-	// For now, return not implemented
-	wr.Status(http.StatusNotImplemented).Json(
-		utils.M{
-			"message": "Event deletion by slug not yet implemented",
-			"error":   "This endpoint is currently under development",
-		},
-	)
+	event.DeleteEventBySlug(wr, h.Repo)
 }
 
 // StartEvent handles requests to start (publish) an event by its slug.
@@ -360,14 +346,7 @@ func (h *EventHandler) StartEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: Implement event start functionality
-	// For now, return not implemented
-	wr.Status(http.StatusNotImplemented).Json(
-		utils.M{
-			"message": "Event start not yet implemented",
-			"error":   "This endpoint is currently under development",
-		},
-	)
+	event.UpdateEventStatus(wr, h.Repo, repository.EventStatusSTARTED, "started")
 }
 
 // EndEvent handles requests to end an event by its slug.
@@ -399,12 +378,5 @@ func (h *EventHandler) EndEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// TODO: Implement event end functionality
-	// For now, return not implemented
-	wr.Status(http.StatusNotImplemented).Json(
-		utils.M{
-			"message": "Event end not yet implemented",
-			"error":   "This endpoint is currently under development",
-		},
-	)
+	event.UpdateEventStatus(wr, h.Repo, repository.EventStatusCOMPLETED, "ended")
 }

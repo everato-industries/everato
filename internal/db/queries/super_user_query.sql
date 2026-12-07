@@ -88,3 +88,8 @@ WHERE username = $1;
 SELECT id, email, password, role, permissions::text[], created_at, updated_at, username, name
 FROM super_users
 WHERE id = $1;
+
+-- name: UpdateSuperUserPassword :exec
+UPDATE super_users
+SET password = $2, updated_at = NOW()
+WHERE email = $1;

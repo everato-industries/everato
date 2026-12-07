@@ -103,6 +103,10 @@ func (s *Server) initializeRoutes() {
 	// Dashboard statistics and analytics
 	api.NewDashboardHandler(s.Cfg).RegisterRoutes(apivx)
 
+	// Route Group: Bookings
+	// Booking creation, management, and availability checking
+	api.NewBookingHandler(s.Cfg).RegisterRoutes(apivx)
+
 	// --------------------------------------------------------------
 	// @TODO: User routes - User profile, management, etc.
 	// --------------------------------------------------------------

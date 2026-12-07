@@ -106,6 +106,13 @@ func (h *DashboardHandler) Stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Get real financial & ticket stats from bookings
+	financialStats, err := h.Repo.GetBookingFinancialStats(ctx)
+	if err != nil {
+		logger.Error("Failed to get booking financial stats", "error", err)
+		financialStats = repository.GetBookingFinancialStatsRow{}
+	}
+
 	// Prepare response
 	response := utils.M{
 		"total_events":       eventStats.TotalEvents,
@@ -115,8 +122,9 @@ func (h *DashboardHandler) Stats(w http.ResponseWriter, r *http.Request) {
 		"completed_events":   eventStats.CompletedEvents,
 		"created_events":     eventStats.CreatedEvents,
 		"cancelled_events":   eventStats.CancelledEvents,
-		"total_tickets_sold": 0,        // Keep as dummy for now
-		"total_revenue":      12345.67, // Keep as dummy for now
+		"total_tickets_sold": financialStats.TotalTicketsSold,
+		"total_revenue":      financialStats.TotalRevenue,
+		"total_bookings":     financialStats.TotalBookings,
 	}
 
 	wr.Status(http.StatusOK).Json(response)

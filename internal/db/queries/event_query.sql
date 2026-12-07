@@ -231,6 +231,18 @@ WHERE code = $1
     AND usage_count < usage_limit
 LIMIT 1;
 
+-- name: GetCouponByCode :one
+SELECT * FROM coupons
+WHERE code = $1 AND event_id = $2
+LIMIT 1;
+
+-- name: IncrementCouponUsage :one
+UPDATE coupons
+SET usage_count = usage_count + 1,
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $1
+RETURNING *;
+
 -- name: GetTicketTypesByEventSlug :many
 SELECT tt.* FROM ticket_types tt
 JOIN events e ON tt.event_id = e.id
@@ -242,3 +254,65 @@ SELECT c.* FROM coupons c
 JOIN events e ON c.event_id = e.id
 WHERE e.slug = $1
 ORDER BY c.created_at DESC;
+
+
+-- name: UpdateEventBySlug :one
+UPDATE events
+SET
+    title = $2,
+    description = $3,
+    banner = $4,
+    icon = $5,
+    start_time = $6,
+    end_time = $7,
+    location = $8,
+    total_seats = $9,
+    available_seats = $10,
+    organizer_name = $11,
+    organizer_email = $12,
+    organizer_phone = $13,
+    organization = $14,
+    contact_email = $15,
+    contact_phone = $16,
+    refund_policy = $17,
+    terms_and_conditions = $18,
+    event_type = $19,
+    category = $20,
+    max_tickets_per_user = $21,
+    booking_start_time = $22,
+    booking_end_time = $23,
+    tags = $24,
+    website_url = $25,
+    facebook_url = $26,
+    twitter_url = $27,
+    instagram_url = $28,
+    linkedin_url = $29,
+    venue_name = $30,
+    address_line1 = $31,
+    address_line2 = $32,
+    city = $33,
+    state = $34,
+    postal_code = $35,
+    country = $36,
+    updated_at = CURRENT_TIMESTAMP
+WHERE slug = $1
+RETURNING *;
+
+-- name: UpdateEventStatusBySlug :one
+UPDATE events
+SET status = $2,
+    updated_at = CURRENT_TIMESTAMP
+WHERE slug = $1
+RETURNING *;
+
+-- name: DeleteEventBySlug :exec
+DELETE FROM events
+WHERE slug = $1;
+
+-- name: DeleteTicketTypesByEventID :exec
+DELETE FROM ticket_types
+WHERE event_id = $1;
+
+-- name: DeleteCouponsByEventID :exec
+DELETE FROM coupons
+WHERE event_id = $1;

@@ -92,6 +92,15 @@ func NewConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("error unmarshalling config file: %v", err)
 	}
 
+	// Override super user password from environment variable if set
+	if adminPassword := os.Getenv("ADMIN_PASSWORD"); adminPassword != "" {
+		for i := range config.SuperUsers {
+			if config.SuperUsers[i].UserName == "admin" {
+				config.SuperUsers[i].Password = adminPassword
+			}
+		}
+	}
+
 	return config, nil
 }
 

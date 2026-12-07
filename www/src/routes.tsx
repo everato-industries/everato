@@ -6,6 +6,7 @@ import EventsPage from "./pages/events";
 import EventDetailPage from "./pages/event-detail";
 import DashboardPage from "./pages/dashboard";
 import AdminPage from "./pages/admin";
+import CheckoutPage from "./pages/checkout";
 import CreateEventPage from "./pages/create-event";
 import EditEventPage from "./pages/edit-event";
 import ProtectedRoute from "./components/protected-route";
@@ -144,13 +145,7 @@ export default function AppRoutes() {
             />
             <Route
                 path="/checkout"
-                element={
-                    <div className="p-8 text-center">
-                        <h1 className="font-bold text-2xl">
-                            Checkout - Coming Soon
-                        </h1>
-                    </div>
-                }
+                element={<CheckoutPage />}
             />
 
             <Route

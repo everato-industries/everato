@@ -391,7 +391,211 @@ func main() {
 	}
 
 	logger.StdoutLogger.Info("Event seeding completed", "total_events_created", createdEventsCount)
+	seedRichDemoData(context.Background(), repo, conn, admins)
 	logger.StdoutLogger.Info("Seeding completed successfully",
 		"total_users_created", len(createdUsers),
 		"total_events_created", createdEventsCount)
+}
+
+// seedRichDemoData populates ticket types, coupons, bookings, and QR tickets
+// for existing events and users so the entire platform can be demonstrated immediately.
+func seedRichDemoData(ctx context.Context, repo *repository.Queries, conn *pgx.Conn, admins []repository.GetAllAdminsRow) {
+	logger := pkg.NewLogger()
+	defer logger.Close()
+
+	// 1. Ensure deterministic demo user exists: demo@everato.org / demo1234
+	demoEmail := "demo@everato.org"
+	demoUser, err := repo.GetUserByEmail(ctx, demoEmail)
+	if err != nil {
+		hashed, hashErr := hashPassword("demo1234")
+		if hashErr == nil {
+			created, cErr := repo.CreateUser(ctx, repository.CreateUserParams{
+				FirstName: "Alex",
+				LastName:  "Rivera",
+				Email:     demoEmail,
+				Password:  hashed,
+			})
+			if cErr == nil {
+				demoUser = created
+				_, _ = repo.VerifyUser(ctx, demoUser.ID)
+				logger.StdoutLogger.Info("Created demo user", "email", demoEmail)
+			}
+		}
+	}
+
+	// Fetch users and events
+	users, _ := repo.GetAllUsers(ctx, repository.GetAllUsersParams{Limit: 25, Offset: 0})
+	events, _ := repo.ListEvents(ctx, repository.ListEventsParams{Limit: 20, Offset: 0})
+	if len(events) == 0 || len(users) == 0 {
+		return
+	}
+
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+
+	// Publish first 10 events so they show as active/live
+	for i, ev := range events {
+		if i < 10 && ev.Status == repository.EventStatusCREATED {
+			_, _ = repo.UpdateEventStatusBySlug(ctx, repository.UpdateEventStatusBySlugParams{
+				Slug:   ev.Slug,
+				Status: repository.EventStatusSTARTED,
+			})
+		}
+
+		// Check if event already has ticket types
+		existingTT, _ := repo.GetTicketTypesByEventID(ctx, ev.ID)
+		if len(existingTT) == 0 {
+			_, _ = repo.CreateTicketType(ctx, repository.CreateTicketTypeParams{
+				Name:             "Early Bird",
+				EventID:          ev.ID,
+				Price:            29.00,
+				AvailableTickets: 40,
+			})
+			_, _ = repo.CreateTicketType(ctx, repository.CreateTicketTypeParams{
+				Name:             "General Admission",
+				EventID:          ev.ID,
+				Price:            59.00,
+				AvailableTickets: 120,
+			})
+			_, _ = repo.CreateTicketType(ctx, repository.CreateTicketTypeParams{
+				Name:             "VIP All-Access",
+				EventID:          ev.ID,
+				Price:            149.00,
+				AvailableTickets: 25,
+			})
+		}
+
+		// Create coupons for the first 8 events
+		if i < 8 {
+			existingCoupons, _ := repo.GetCouponsByEventID(ctx, ev.ID)
+			if len(existingCoupons) == 0 {
+				code := fmt.Sprintf("EVERATO%d", (i+1)*10)
+				if i == 0 {
+					code = "WELCOME20"
+				}
+				_, _ = repo.CreateCoupon(ctx, repository.CreateCouponParams{
+					EventID:            ev.ID,
+					Code:               code,
+					DiscountPercentage: float64(15 + (i%3)*5),
+					ValidFrom:          pgtype.Timestamptz{Time: time.Now().AddDate(0, 0, -5), Valid: true},
+					ValidUntil:         pgtype.Timestamptz{Time: time.Now().AddDate(0, 2, 0), Valid: true},
+					UsageLimit:         100,
+				})
+			}
+		}
+	}
+
+	// Create confirmed bookings & QR tickets for demo user and other users
+	targetEvents := events
+	if len(targetEvents) > 6 {
+		targetEvents = targetEvents[:6]
+	}
+
+	for idx, ev := range targetEvents {
+		tts, _ := repo.GetTicketTypesByEventID(ctx, ev.ID)
+		if len(tts) == 0 {
+			continue
+		}
+
+		// Ensure demo user has 1 booking on first 3 events
+		if demoUser.ID.Valid && idx < 3 {
+			existingDemoBookings, _ := repo.GetUserBookingCountForEvent(ctx, repository.GetUserBookingCountForEventParams{
+				UserID:  demoUser.ID,
+				EventID: ev.ID,
+			})
+			if existingDemoBookings == 0 {
+				tt := tts[idx%len(tts)]
+				createSeededBookingWithTicket(ctx, repo, demoUser.ID, ev.ID, tt, 2, idx == 0)
+			}
+		}
+
+		// Create 2 additional bookings from random users per event
+		for b := 0; b < 2; b++ {
+			u := users[r.Intn(len(users))]
+			tt := tts[r.Intn(len(tts))]
+			createSeededBookingWithTicket(ctx, repo, u.ID, ev.ID, tt, int32(r.Intn(2)+1), b == 0)
+		}
+	}
+
+	logger.StdoutLogger.Info("Rich demo data seeded (ticket types, coupons, bookings, QR tickets)")
+}
+
+func createSeededBookingWithTicket(
+	ctx context.Context,
+	repo *repository.Queries,
+	userID pgtype.UUID,
+	eventID pgtype.UUID,
+	tt repository.TicketType,
+	qty int32,
+	markFirstCheckedIn bool,
+) {
+	bookingID := pgtype.UUID{Bytes: [16]byte{}, Valid: false}
+	var bUUID [16]byte
+	for i := range bUUID {
+		bUUID[i] = byte(rand.Intn(256))
+	}
+	bUUID[6] = (bUUID[6] & 0x0f) | 0x40
+	bUUID[8] = (bUUID[8] & 0x3f) | 0x80
+	bookingID = pgtype.UUID{Bytes: bUUID, Valid: true}
+
+	total := tt.Price * float64(qty)
+	var totalNum, discNum, finalNum pgtype.Numeric
+	_ = totalNum.Scan(fmt.Sprintf("%.2f", total))
+	_ = discNum.Scan("0.00")
+	_ = finalNum.Scan(fmt.Sprintf("%.2f", total))
+
+	booking, err := repo.CreateBooking(ctx, repository.CreateBookingParams{
+		ID:             bookingID,
+		UserID:         userID,
+		EventID:        eventID,
+		TotalAmount:    totalNum,
+		Status:         repository.BookingStatusCONFIRMED,
+		CouponCode:     pgtype.Text{Valid: false},
+		DiscountAmount: discNum,
+		FinalAmount:    finalNum,
+	})
+	if err != nil {
+		return
+	}
+
+	var btUUID [16]byte
+	for i := range btUUID {
+		btUUID[i] = byte(rand.Intn(256))
+	}
+	btUUID[6] = (btUUID[6] & 0x0f) | 0x40
+	btUUID[8] = (btUUID[8] & 0x3f) | 0x80
+	_, _ = repo.CreateBookingTicket(ctx, repository.CreateBookingTicketParams{
+		ID:           pgtype.UUID{Bytes: btUUID, Valid: true},
+		BookingID:    booking.ID,
+		TicketTypeID: tt.ID,
+		Quantity:     qty,
+		PricePerUnit: totalNum,
+		Subtotal:     finalNum,
+	})
+
+	for q := int32(0); q < qty; q++ {
+		var tUUID [16]byte
+		for i := range tUUID {
+			tUUID[i] = byte(rand.Intn(256))
+		}
+		tUUID[6] = (tUUID[6] & 0x0f) | 0x40
+		tUUID[8] = (tUUID[8] & 0x3f) | 0x80
+		tPg := pgtype.UUID{Bytes: tUUID, Valid: true}
+		ticketNum := fmt.Sprintf("EVT-%02X%02X%02X%02X", tUUID[0], tUUID[1], tUUID[2], tUUID[3])
+		qr := fmt.Sprintf("EVERATO|%s|%s|SEEDED", ticketNum, tPg.String())
+
+		createdTicket, err := repo.CreateTicket(ctx, repository.CreateTicketParams{
+			ID:           tPg,
+			Price:        tt.Price,
+			Status:       repository.TicketStatusBOOKED,
+			EventID:      eventID,
+			UserID:       userID,
+			TicketType:   tt.ID,
+			BookingID:    booking.ID,
+			QrCode:       pgtype.Text{String: qr, Valid: true},
+			TicketNumber: pgtype.Text{String: ticketNum, Valid: true},
+		})
+		if err == nil && markFirstCheckedIn && q == 0 {
+			_, _ = repo.MarkTicketCheckedIn(ctx, createdTicket.ID)
+		}
+	}
 }

@@ -29,6 +29,10 @@ GOTAGS := -tags=prod
 all: build
 .PHONY: all
 
+db:
+	sudo docker compose -f docker/docker-compose.yaml down postgres
+.PHONY: db
+
 install: sqlc golangci air golang-migrate tailwind templ browser-sync
 	sudo chmod -R +x ./scripts
 .PHONY: install
