@@ -24,7 +24,7 @@ def _headers() -> dict[str, str]:
 
 
 @tool
-def list_events(page: int = 1, limit: int = 10) -> str:
+def list_events(page: int = 1, limit: int = 5) -> str:
     """List upcoming and active events from Everato.
 
     Args:
