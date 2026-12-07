@@ -1,0 +1,270 @@
+# Contributing to Everato
+
+Thank you for your interest in contributing to **Everato**! Everato is an open-source, full-stack event management platform distributed as a single self-contained binary. This guide will help you set up your development environment, understand our coding standards, and submit contributions effectively.
+
+---
+
+## Table of Contents
+
+1. [Architecture Overview](#architecture-overview)
+2. [Development Environment Setup](#development-environment-setup)
+3. [Payment Gateway Configuration](#payment-gateway-configuration)
+4. [Project Structure](#project-structure)
+5. [Code Style and Standards](#code-style-and-standards)
+6. [Branch & Commit Conventions](#branch--commit-conventions)
+7. [Testing Guidelines](#testing-guidelines)
+8. [Pull Request Process](#pull-request-process)
+9. [Code of Conduct](#code-of-conduct)
+
+---
+
+## Architecture Overview
+
+Everato is structured around clean, modern technologies:
+
+- **Backend**: Go 1.24+, Gorilla Mux, pgx/v5 for high-performance PostgreSQL access.
+- **Database & Queries**: PostgreSQL 15+, SQL migrations with `golang-migrate`, type-safe compile-time queries generated via `sqlc`.
+- **Frontend**: React 19, TypeScript, Vite, TailwindCSS (located in `www/`).
+- **Single Binary Distribution**: In production builds, the compiled Vite frontend (`www/dist/`) and templates are embedded into the Go binary using Go's `embed` package.
+- **Ticketing & Attendance**: Cryptographically signed QR codes (HMAC-SHA256) with gate scanner check-in.
+- **Multi-Gateway Payments**: Configurable support for **Razorpay**, **Stripe**, and **Cashfree**.
+
+---
+
+## Development Environment Setup
+
+### Prerequisites
+
+- **Go**: 1.24 or higher
+- **Node.js**: 20+ and **pnpm** (preferred package manager)
+- **PostgreSQL**: 15+ (or Docker Compose)
+- **Make**: For executing build and automation tasks
+
+### Step-by-Step Setup
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/dtg-lucifer/everato.git
+   cd everato
+   ```
+
+2. **Configure Environment Variables**:
+   Copy the example environment file and customize your settings:
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Install Tools & Frontend Dependencies**:
+   ```bash
+   make install
+   make frontend-install
+   ```
+
+4. **Start the Database**:
+   ```bash
+   make db
+   ```
+
+5. **Apply Migrations**:
+   ```bash
+   make migrate-up
+   ```
+
+6. **Seed Test Data** (Optional):
+   ```bash
+   make seed
+   ```
+
+7. **Run in Development Mode**:
+   - Backend with Air (hot reload):
+     ```bash
+     make dev
+     ```
+   - Frontend development server (Vite):
+     ```bash
+     make frontend-dev
+     ```
+   The backend API will be available at `http://localhost:8080/api/v1` and the frontend UI at `http://localhost:5173`.
+
+---
+
+## Payment Gateway Configuration
+
+Everato supports multiple payment gateways via a pluggable provider interface. You can select your provider in `config.yaml` or via the `PAYMENT_PROVIDER` environment variable.
+
+### Choosing a Provider
+
+In `config.yaml`:
+```yaml
+payment:
+    provider: razorpay # Options: "razorpay", "stripe", "cashfree"
+    currency: INR
+```
+
+Or in your `.env` file:
+```bash
+PAYMENT_PROVIDER=razorpay
+PAYMENT_CURRENCY=INR
+```
+
+### Provider-Specific Environment Variables
+
+Depending on your selected provider, the backend requires specific environment variables:
+
+#### 1. Razorpay (`PAYMENT_PROVIDER=razorpay`)
+```bash
+RAZORPAY_KEY_ID=rzp_test_your_key_id
+RAZORPAY_KEY_SECRET=your_razorpay_secret_key
+RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
+```
+
+#### 2. Stripe (`PAYMENT_PROVIDER=stripe`)
+```bash
+STRIPE_SECRET_KEY=sk_test_your_secret_key
+STRIPE_PUBLISHABLE_KEY=pk_test_your_publishable_key
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
+```
+
+#### 3. Cashfree (`PAYMENT_PROVIDER=cashfree`)
+```bash
+CASHFREE_APP_ID=your_cashfree_app_id
+CASHFREE_SECRET_KEY=your_cashfree_secret_key
+CASHFREE_ENV=TEST # Options: TEST (sandbox) or PRODUCTION
+```
+
+> **Note:** If no credentials are provided or if an event is free (amount = 0), Everato automatically bypasses payment and confirms bookings directly.
+>
+> 📖 **Complete Setup Walkthrough**: For an in-depth, step-by-step developer tutorial on obtaining credentials, setting up webhook endpoints, local testing via ngrok, and going live with bank payouts, check out the [Payment Setup & Self-Hosting Guide](file:///home/piush/Prog/proj/everato/docs/PAYMENT_SETUP_GUIDE.md).
+
+
+---
+
+## Project Structure
+
+```
+everato/
+├── bin/                          # Compiled binaries
+├── config/                       # Application configuration struct & loader
+├── config.yaml                   # YAML configuration file
+├── docker/                       # Docker compose files for PostgreSQL and monitoring
+├── internal/
+│   ├── db/
+│   │   ├── migrations/           # Versioned SQL migrations (.up.sql & .down.sql)
+│   │   ├── queries/              # SQL queries managed by SQLC
+│   │   ├── repository/           # Type-safe Go database code generated by SQLC
+│   │   └── seed/                 # Database seed script
+│   ├── handlers/v1/api/          # REST API HTTP handlers (one handler per file)
+│   ├── middlewares/              # HTTP middleware (AuthGuard, AdminMiddleware, CORS, Logger)
+│   ├── services/                 # Domain business logic
+│   │   ├── admin/                # Admin auth & permissions
+│   │   ├── booking/              # Booking lifecycle & seat availability
+│   │   ├── checkin/              # QR attendance validation & attendee analytics
+│   │   ├── event/                # Event creation & management
+│   │   ├── mailer/               # SMTP email delivery
+│   │   ├── payment/              # Multi-provider payments (Razorpay, Stripe, Cashfree)
+│   │   ├── ticket/               # QR ticket generation & HMAC verification
+│   │   └── user/                 # User auth, registration & JWT sessions
+│   └── utils/                    # Shared utilities (HTTP writer, UUID, slug, env)
+├── pkg/                          # Public shared packages (logger, jwt, templates)
+├── scripts/                      # Migration and helper shell scripts
+├── templates/mail/               # HTML email templates (ticket pass, confirmations, receipts)
+├── www/                          # React + TypeScript frontend
+│   ├── src/
+│   │   ├── components/           # Reusable UI components (Navbar, CheckinSection, etc.)
+│   │   ├── contexts/             # React Context providers (AuthContext)
+│   │   ├── hooks/                # Custom React hooks (useAuth)
+│   │   ├── lib/                  # API client, auth utilities, and TypeScript types
+│   │   ├── pages/                # Application views (Home, Events, Booking, MyTickets, Admin)
+│   │   └── routes.tsx            # Application routing table
+│   └── package.json              # Frontend package configuration
+├── Makefile                      # Project automation commands
+├── server.go                     # Core HTTP server initialization & route mounting
+└── main.go                       # Application entrypoint
+```
+
+---
+
+## Code Style and Standards
+
+### Go Backend
+
+- **Formatting**: Always format with `make fmt` (`gofmt -s` and `go fmt ./...`).
+- **Imports**: Group imports into three blocks separated by blank lines: Standard Library → Third-party packages → Local repository packages.
+- **Naming Conventions**:
+  - Packages: Single word, lowercase (`ticket`, `checkin`, `payment`).
+  - Handlers: PascalCase (`PaymentHandler`, `CheckinHandler`) implementing `handlers.Handler`.
+  - Database queries: Defined in `internal/db/queries/*.sql` with SQLC annotations, generated using `make sqlc-gen`.
+- **Error Handling**: Explicitly check errors. Never ignore returned errors. Use structured logging with `pkg.NewLogger()`.
+
+### TypeScript / React Frontend
+
+- **Tab Width**: 4 spaces (`.prettierrc.json`).
+- **Type Safety**: Strictly type all API responses and component props. Never use untyped `any` unless strictly necessary.
+- **TailwindCSS**: Use utility classes with mobile-first responsive design. Avoid inline CSS styles.
+- **API Client**: Centralize all API calls in `www/src/lib/api.ts`.
+
+---
+
+## Branch & Commit Conventions
+
+### Branch Naming
+- `feat/feature-name` — New feature implementation
+- `fix/bug-description` — Bug fix
+- `refactor/component-name` — Code restructuring without functional changes
+- `docs/topic-name` — Documentation improvements
+- `test/test-scope` — Adding or improving tests
+
+### Commit Messages
+We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
+
+```
+<type>(<scope>): <short description>
+
+[optional body providing additional context]
+
+[optional footer(s) referencing issue numbers]
+```
+
+**Types**: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
+
+Example:
+```
+feat(payment): add cashfree and razorpay payment gateway providers
+```
+
+---
+
+## Testing Guidelines
+
+Run tests before submitting any pull request:
+
+```bash
+# Run all Go unit & integration tests
+make test
+
+# Generate HTML coverage report
+make test-coverage
+
+# Verify frontend types and linting
+make frontend-check
+make frontend-lint
+
+# Build production binary to verify embedding
+make build
+```
+
+---
+
+## Pull Request Process
+
+1. Fork the repo and create your branch from `master` or `main`.
+2. Ensure all unit tests pass (`make test`).
+3. Ensure the frontend builds cleanly without type errors (`make frontend-check && make frontend-build`).
+4. Ensure the single binary compiles (`make build`).
+5. Open a Pull Request with a clear description of changes, motivation, and test steps.
+
+---
+
+## Code of Conduct
+
+Everato is an inclusive and welcoming community. Please treat all contributors and users with respect and constructive feedback.

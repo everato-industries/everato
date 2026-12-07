@@ -173,6 +173,7 @@ func (q *Queries) CreateBookingTicket(ctx context.Context, arg CreateBookingTick
 	return i, err
 }
 
+<<<<<<< HEAD
 const createTicket = `-- name: CreateTicket :one
 INSERT INTO tickets (
     id,
@@ -861,6 +862,546 @@ func (q *Queries) MarkTicketCheckedIn(ctx context.Context, id pgtype.UUID) (Tick
 		&i.CheckedIn,
 		&i.CheckedInAt,
 		&i.CreatedAt,
+||||||| a5b493c
+=======
+const decrementTicketAvailability = `-- name: DecrementTicketAvailability :one
+UPDATE ticket_types
+SET available_tickets = available_tickets - $2
+WHERE id = $1 AND available_tickets >= $2
+RETURNING id, name, event_id, price, available_tickets
+`
+
+type DecrementTicketAvailabilityParams struct {
+	ID               pgtype.UUID `json:"id"`
+	AvailableTickets int32       `json:"available_tickets"`
+}
+
+func (q *Queries) DecrementTicketAvailability(ctx context.Context, arg DecrementTicketAvailabilityParams) (TicketType, error) {
+	row := q.db.QueryRow(ctx, decrementTicketAvailability, arg.ID, arg.AvailableTickets)
+	var i TicketType
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.EventID,
+		&i.Price,
+		&i.AvailableTickets,
+	)
+	return i, err
+}
+
+const getBookingByID = `-- name: GetBookingByID :one
+SELECT id, event_id, user_id, coupon_id, status, created_at, updated_at, total_amount, discount_amount, final_amount, coupon_code, notes, deleted_at FROM bookings
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetBookingByID(ctx context.Context, id pgtype.UUID) (Booking, error) {
+	row := q.db.QueryRow(ctx, getBookingByID, id)
+	var i Booking
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.UserID,
+		&i.CouponID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TotalAmount,
+		&i.DiscountAmount,
+		&i.FinalAmount,
+		&i.CouponCode,
+		&i.Notes,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getBookingFinancialStats = `-- name: GetBookingFinancialStats :one
+
+SELECT
+    COALESCE(SUM(bt.quantity), 0)::bigint as total_tickets_sold,
+    COALESCE(SUM(CASE WHEN b.status = 'CONFIRMED' THEN b.final_amount ELSE 0 END), 0)::float8 as total_revenue,
+    COUNT(DISTINCT b.id)::bigint as total_bookings
+FROM bookings b
+LEFT JOIN booking_tickets bt ON bt.booking_id = b.id
+WHERE b.status != 'CANCELLED' AND b.deleted_at IS NULL
+`
+
+type GetBookingFinancialStatsRow struct {
+	TotalTicketsSold int64   `json:"total_tickets_sold"`
+	TotalRevenue     float64 `json:"total_revenue"`
+	TotalBookings    int64   `json:"total_bookings"`
+}
+
+// Dashboard & Ticket Operations
+func (q *Queries) GetBookingFinancialStats(ctx context.Context) (GetBookingFinancialStatsRow, error) {
+	row := q.db.QueryRow(ctx, getBookingFinancialStats)
+	var i GetBookingFinancialStatsRow
+	err := row.Scan(&i.TotalTicketsSold, &i.TotalRevenue, &i.TotalBookings)
+	return i, err
+}
+
+const getBookingTicketsByBookingID = `-- name: GetBookingTicketsByBookingID :many
+SELECT bt.id, bt.booking_id, bt.ticket_type_id, bt.quantity, bt.price_per_unit, bt.subtotal, bt.created_at, tt.name as ticket_type_name
+FROM booking_tickets bt
+JOIN ticket_types tt ON bt.ticket_type_id = tt.id
+WHERE bt.booking_id = $1
+`
+
+type GetBookingTicketsByBookingIDRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	BookingID      pgtype.UUID        `json:"booking_id"`
+	TicketTypeID   pgtype.UUID        `json:"ticket_type_id"`
+	Quantity       int32              `json:"quantity"`
+	PricePerUnit   pgtype.Numeric     `json:"price_per_unit"`
+	Subtotal       pgtype.Numeric     `json:"subtotal"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	TicketTypeName string             `json:"ticket_type_name"`
+}
+
+func (q *Queries) GetBookingTicketsByBookingID(ctx context.Context, bookingID pgtype.UUID) ([]GetBookingTicketsByBookingIDRow, error) {
+	rows, err := q.db.Query(ctx, getBookingTicketsByBookingID, bookingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetBookingTicketsByBookingIDRow
+	for rows.Next() {
+		var i GetBookingTicketsByBookingIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookingID,
+			&i.TicketTypeID,
+			&i.Quantity,
+			&i.PricePerUnit,
+			&i.Subtotal,
+			&i.CreatedAt,
+			&i.TicketTypeName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBookingsByEvent = `-- name: GetBookingsByEvent :many
+SELECT b.id, b.event_id, b.user_id, b.coupon_id, b.status, b.created_at, b.updated_at, b.total_amount, b.discount_amount, b.final_amount, b.coupon_code, b.notes, b.deleted_at, u.email as user_email, u.first_name, u.last_name
+FROM bookings b
+JOIN users u ON b.user_id = u.id
+WHERE b.event_id = $1 AND b.deleted_at IS NULL
+ORDER BY b.created_at DESC
+`
+
+type GetBookingsByEventRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	EventID        pgtype.UUID        `json:"event_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	CouponID       pgtype.UUID        `json:"coupon_id"`
+	Status         BookingStatus      `json:"status"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	TotalAmount    pgtype.Numeric     `json:"total_amount"`
+	DiscountAmount pgtype.Numeric     `json:"discount_amount"`
+	FinalAmount    pgtype.Numeric     `json:"final_amount"`
+	CouponCode     pgtype.Text        `json:"coupon_code"`
+	Notes          pgtype.Text        `json:"notes"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	UserEmail      string             `json:"user_email"`
+	FirstName      string             `json:"first_name"`
+	LastName       string             `json:"last_name"`
+}
+
+func (q *Queries) GetBookingsByEvent(ctx context.Context, eventID pgtype.UUID) ([]GetBookingsByEventRow, error) {
+	rows, err := q.db.Query(ctx, getBookingsByEvent, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetBookingsByEventRow
+	for rows.Next() {
+		var i GetBookingsByEventRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.UserID,
+			&i.CouponID,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TotalAmount,
+			&i.DiscountAmount,
+			&i.FinalAmount,
+			&i.CouponCode,
+			&i.Notes,
+			&i.DeletedAt,
+			&i.UserEmail,
+			&i.FirstName,
+			&i.LastName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getEventCheckinStats = `-- name: GetEventCheckinStats :one
+SELECT
+    COUNT(t.id)::bigint as total_tickets,
+    COUNT(CASE WHEN t.is_checked_in = TRUE THEN 1 END)::bigint as checked_in_count
+FROM tickets t
+JOIN bookings b ON t.booking_id = b.id
+WHERE b.event_id = $1 AND b.status != 'CANCELLED' AND b.deleted_at IS NULL AND t.deleted_at IS NULL
+`
+
+type GetEventCheckinStatsRow struct {
+	TotalTickets   int64 `json:"total_tickets"`
+	CheckedInCount int64 `json:"checked_in_count"`
+}
+
+func (q *Queries) GetEventCheckinStats(ctx context.Context, eventID pgtype.UUID) (GetEventCheckinStatsRow, error) {
+	row := q.db.QueryRow(ctx, getEventCheckinStats, eventID)
+	var i GetEventCheckinStatsRow
+	err := row.Scan(&i.TotalTickets, &i.CheckedInCount)
+	return i, err
+}
+
+const getEventTicketAvailability = `-- name: GetEventTicketAvailability :many
+SELECT
+    tt.id,
+    tt.name,
+    tt.price,
+    tt.available_tickets as total_available,
+    tt.available_tickets - COALESCE(SUM(bt.quantity), 0) as remaining
+FROM ticket_types tt
+LEFT JOIN booking_tickets bt ON bt.ticket_type_id = tt.id
+LEFT JOIN bookings b ON bt.booking_id = b.id AND b.status != 'CANCELLED' AND b.deleted_at IS NULL
+WHERE tt.event_id = $1
+GROUP BY tt.id, tt.name, tt.price, tt.available_tickets
+ORDER BY tt.price ASC
+`
+
+type GetEventTicketAvailabilityRow struct {
+	ID             pgtype.UUID `json:"id"`
+	Name           string      `json:"name"`
+	Price          float64     `json:"price"`
+	TotalAvailable int32       `json:"total_available"`
+	Remaining      int32       `json:"remaining"`
+}
+
+func (q *Queries) GetEventTicketAvailability(ctx context.Context, eventID pgtype.UUID) ([]GetEventTicketAvailabilityRow, error) {
+	rows, err := q.db.Query(ctx, getEventTicketAvailability, eventID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetEventTicketAvailabilityRow
+	for rows.Next() {
+		var i GetEventTicketAvailabilityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Price,
+			&i.TotalAvailable,
+			&i.Remaining,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTicketAvailability = `-- name: GetTicketAvailability :one
+SELECT
+    tt.id,
+    tt.name,
+    tt.price,
+    tt.available_tickets as total_available,
+    tt.available_tickets - COALESCE(SUM(bt.quantity), 0) as remaining
+FROM ticket_types tt
+LEFT JOIN booking_tickets bt ON bt.ticket_type_id = tt.id
+LEFT JOIN bookings b ON bt.booking_id = b.id AND b.status != 'CANCELLED' AND b.deleted_at IS NULL
+WHERE tt.id = $1
+GROUP BY tt.id, tt.name, tt.price, tt.available_tickets
+`
+
+type GetTicketAvailabilityRow struct {
+	ID             pgtype.UUID `json:"id"`
+	Name           string      `json:"name"`
+	Price          float64     `json:"price"`
+	TotalAvailable int32       `json:"total_available"`
+	Remaining      int32       `json:"remaining"`
+}
+
+func (q *Queries) GetTicketAvailability(ctx context.Context, id pgtype.UUID) (GetTicketAvailabilityRow, error) {
+	row := q.db.QueryRow(ctx, getTicketAvailability, id)
+	var i GetTicketAvailabilityRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Price,
+		&i.TotalAvailable,
+		&i.Remaining,
+	)
+	return i, err
+}
+
+const getTicketByCode = `-- name: GetTicketByCode :one
+SELECT
+    t.id, t.booking_id, t.ticket_type_id, t.ticket_number, t.qr_code_data, t.qr_code_image, t.is_checked_in, t.checked_in_at, t.created_at, t.deleted_at,
+    tt.name as ticket_type_name,
+    e.title as event_title,
+    e.slug as event_slug,
+    e.start_time as event_start_time,
+    u.first_name,
+    u.last_name,
+    u.email as user_email,
+    b.status as booking_status
+FROM tickets t
+JOIN ticket_types tt ON t.ticket_type_id = tt.id
+JOIN bookings b ON t.booking_id = b.id
+JOIN events e ON b.event_id = e.id
+JOIN users u ON b.user_id = u.id
+WHERE (t.qr_code_data = $1 OR t.ticket_number = $1) AND t.deleted_at IS NULL
+LIMIT 1
+`
+
+type GetTicketByCodeRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	BookingID      pgtype.UUID        `json:"booking_id"`
+	TicketTypeID   pgtype.UUID        `json:"ticket_type_id"`
+	TicketNumber   string             `json:"ticket_number"`
+	QrCodeData     string             `json:"qr_code_data"`
+	QrCodeImage    pgtype.Text        `json:"qr_code_image"`
+	IsCheckedIn    bool               `json:"is_checked_in"`
+	CheckedInAt    pgtype.Timestamptz `json:"checked_in_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	TicketTypeName string             `json:"ticket_type_name"`
+	EventTitle     string             `json:"event_title"`
+	EventSlug      string             `json:"event_slug"`
+	EventStartTime pgtype.Timestamptz `json:"event_start_time"`
+	FirstName      string             `json:"first_name"`
+	LastName       string             `json:"last_name"`
+	UserEmail      string             `json:"user_email"`
+	BookingStatus  BookingStatus      `json:"booking_status"`
+}
+
+func (q *Queries) GetTicketByCode(ctx context.Context, qrCodeData string) (GetTicketByCodeRow, error) {
+	row := q.db.QueryRow(ctx, getTicketByCode, qrCodeData)
+	var i GetTicketByCodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.BookingID,
+		&i.TicketTypeID,
+		&i.TicketNumber,
+		&i.QrCodeData,
+		&i.QrCodeImage,
+		&i.IsCheckedIn,
+		&i.CheckedInAt,
+		&i.CreatedAt,
+		&i.DeletedAt,
+		&i.TicketTypeName,
+		&i.EventTitle,
+		&i.EventSlug,
+		&i.EventStartTime,
+		&i.FirstName,
+		&i.LastName,
+		&i.UserEmail,
+		&i.BookingStatus,
+	)
+	return i, err
+}
+
+const getTicketsByUserID = `-- name: GetTicketsByUserID :many
+SELECT
+    t.id, t.booking_id, t.ticket_type_id, t.ticket_number, t.qr_code_data, t.qr_code_image, t.is_checked_in, t.checked_in_at, t.created_at, t.deleted_at,
+    tt.name as ticket_type_name,
+    e.title as event_title,
+    e.slug as event_slug,
+    e.start_time as event_start_time,
+    e.end_time as event_end_time,
+    e.location as event_location,
+    e.venue_name as event_venue_name
+FROM tickets t
+JOIN ticket_types tt ON t.ticket_type_id = tt.id
+JOIN bookings b ON t.booking_id = b.id
+JOIN events e ON b.event_id = e.id
+WHERE b.user_id = $1 AND b.status != 'CANCELLED' AND b.deleted_at IS NULL AND t.deleted_at IS NULL
+ORDER BY e.start_time ASC, t.created_at DESC
+`
+
+type GetTicketsByUserIDRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	BookingID      pgtype.UUID        `json:"booking_id"`
+	TicketTypeID   pgtype.UUID        `json:"ticket_type_id"`
+	TicketNumber   string             `json:"ticket_number"`
+	QrCodeData     string             `json:"qr_code_data"`
+	QrCodeImage    pgtype.Text        `json:"qr_code_image"`
+	IsCheckedIn    bool               `json:"is_checked_in"`
+	CheckedInAt    pgtype.Timestamptz `json:"checked_in_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	TicketTypeName string             `json:"ticket_type_name"`
+	EventTitle     string             `json:"event_title"`
+	EventSlug      string             `json:"event_slug"`
+	EventStartTime pgtype.Timestamptz `json:"event_start_time"`
+	EventEndTime   pgtype.Timestamptz `json:"event_end_time"`
+	EventLocation  pgtype.Text        `json:"event_location"`
+	EventVenueName pgtype.Text        `json:"event_venue_name"`
+}
+
+func (q *Queries) GetTicketsByUserID(ctx context.Context, userID pgtype.UUID) ([]GetTicketsByUserIDRow, error) {
+	rows, err := q.db.Query(ctx, getTicketsByUserID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetTicketsByUserIDRow
+	for rows.Next() {
+		var i GetTicketsByUserIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookingID,
+			&i.TicketTypeID,
+			&i.TicketNumber,
+			&i.QrCodeData,
+			&i.QrCodeImage,
+			&i.IsCheckedIn,
+			&i.CheckedInAt,
+			&i.CreatedAt,
+			&i.DeletedAt,
+			&i.TicketTypeName,
+			&i.EventTitle,
+			&i.EventSlug,
+			&i.EventStartTime,
+			&i.EventEndTime,
+			&i.EventLocation,
+			&i.EventVenueName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserBookingCountForEvent = `-- name: GetUserBookingCountForEvent :one
+SELECT COUNT(*) as count FROM bookings
+WHERE user_id = $1 AND event_id = $2 AND status != 'CANCELLED' AND deleted_at IS NULL
+`
+
+type GetUserBookingCountForEventParams struct {
+	UserID  pgtype.UUID `json:"user_id"`
+	EventID pgtype.UUID `json:"event_id"`
+}
+
+func (q *Queries) GetUserBookingCountForEvent(ctx context.Context, arg GetUserBookingCountForEventParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getUserBookingCountForEvent, arg.UserID, arg.EventID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getUserBookings = `-- name: GetUserBookings :many
+SELECT b.id, b.event_id, b.user_id, b.coupon_id, b.status, b.created_at, b.updated_at, b.total_amount, b.discount_amount, b.final_amount, b.coupon_code, b.notes, b.deleted_at, e.title as event_title, e.start_time as event_start_time, e.end_time as event_end_time
+FROM bookings b
+JOIN events e ON b.event_id = e.id
+WHERE b.user_id = $1 AND b.deleted_at IS NULL
+ORDER BY b.created_at DESC
+`
+
+type GetUserBookingsRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	EventID        pgtype.UUID        `json:"event_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	CouponID       pgtype.UUID        `json:"coupon_id"`
+	Status         BookingStatus      `json:"status"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	TotalAmount    pgtype.Numeric     `json:"total_amount"`
+	DiscountAmount pgtype.Numeric     `json:"discount_amount"`
+	FinalAmount    pgtype.Numeric     `json:"final_amount"`
+	CouponCode     pgtype.Text        `json:"coupon_code"`
+	Notes          pgtype.Text        `json:"notes"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	EventTitle     string             `json:"event_title"`
+	EventStartTime pgtype.Timestamptz `json:"event_start_time"`
+	EventEndTime   pgtype.Timestamptz `json:"event_end_time"`
+}
+
+func (q *Queries) GetUserBookings(ctx context.Context, userID pgtype.UUID) ([]GetUserBookingsRow, error) {
+	rows, err := q.db.Query(ctx, getUserBookings, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserBookingsRow
+	for rows.Next() {
+		var i GetUserBookingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.UserID,
+			&i.CouponID,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TotalAmount,
+			&i.DiscountAmount,
+			&i.FinalAmount,
+			&i.CouponCode,
+			&i.Notes,
+			&i.DeletedAt,
+			&i.EventTitle,
+			&i.EventStartTime,
+			&i.EventEndTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const incrementTicketAvailability = `-- name: IncrementTicketAvailability :one
+UPDATE ticket_types
+SET available_tickets = available_tickets + $2
+WHERE id = $1
+RETURNING id, name, event_id, price, available_tickets
+`
+
+type IncrementTicketAvailabilityParams struct {
+	ID               pgtype.UUID `json:"id"`
+	AvailableTickets int32       `json:"available_tickets"`
+}
+
+func (q *Queries) IncrementTicketAvailability(ctx context.Context, arg IncrementTicketAvailabilityParams) (TicketType, error) {
+	row := q.db.QueryRow(ctx, incrementTicketAvailability, arg.ID, arg.AvailableTickets)
+	var i TicketType
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.EventID,
+		&i.Price,
+		&i.AvailableTickets,
+>>>>>>> f378c14
 	)
 	return i, err
 }

@@ -412,6 +412,17 @@ func (e TicketStatus) Valid() bool {
 	return false
 }
 
+type Attendance struct {
+	ID          pgtype.UUID        `json:"id"`
+	TicketID    pgtype.UUID        `json:"ticket_id"`
+	EventID     pgtype.UUID        `json:"event_id"`
+	CheckedInAt pgtype.Timestamptz `json:"checked_in_at"`
+	CheckedInBy pgtype.UUID        `json:"checked_in_by"`
+	Location    pgtype.Text        `json:"location"`
+	DeviceInfo  pgtype.Text        `json:"device_info"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Booking struct {
 	ID             pgtype.UUID        `json:"id"`
 	EventID        pgtype.UUID        `json:"event_id"`
@@ -497,16 +508,6 @@ type Event struct {
 	Longitude          pgtype.Numeric     `json:"longitude"`
 }
 
-type Payment struct {
-	ID       pgtype.UUID   `json:"id"`
-	Amount   float64       `json:"amount"`
-	Type     PaymentType   `json:"type"`
-	Status   PaymentStatus `json:"status"`
-	EventID  pgtype.UUID   `json:"event_id"`
-	UserID   pgtype.UUID   `json:"user_id"`
-	TicketID pgtype.UUID   `json:"ticket_id"`
-}
-
 type SuperUser struct {
 	ID          pgtype.UUID        `json:"id"`
 	Email       string             `json:"email"`
@@ -522,6 +523,7 @@ type SuperUser struct {
 
 type Ticket struct {
 	ID           pgtype.UUID        `json:"id"`
+<<<<<<< HEAD
 	Price        float64            `json:"price"`
 	Status       TicketStatus       `json:"status"`
 	EventID      pgtype.UUID        `json:"event_id"`
@@ -533,6 +535,26 @@ type Ticket struct {
 	CheckedIn    bool               `json:"checked_in"`
 	CheckedInAt  pgtype.Timestamptz `json:"checked_in_at"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+||||||| a5b493c
+	ID         pgtype.UUID  `json:"id"`
+	Price      float64      `json:"price"`
+	Status     TicketStatus `json:"status"`
+	EventID    pgtype.UUID  `json:"event_id"`
+	UserID     pgtype.UUID  `json:"user_id"`
+	TicketType pgtype.UUID  `json:"ticket_type"`
+	BookingID  pgtype.UUID  `json:"booking_id"`
+	QrCode     pgtype.Text  `json:"qr_code"`
+=======
+	BookingID    pgtype.UUID        `json:"booking_id"`
+	TicketTypeID pgtype.UUID        `json:"ticket_type_id"`
+	TicketNumber string             `json:"ticket_number"`
+	QrCodeData   string             `json:"qr_code_data"`
+	QrCodeImage  pgtype.Text        `json:"qr_code_image"`
+	IsCheckedIn  bool               `json:"is_checked_in"`
+	CheckedInAt  pgtype.Timestamptz `json:"checked_in_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
+>>>>>>> f378c14
 }
 
 type TicketType struct {

@@ -1,9 +1,21 @@
 import { useState } from "react";
+<<<<<<< HEAD
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+||||||| a5b493c
+import { Link, useNavigate } from "react-router-dom";
+=======
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+>>>>>>> f378c14
 import axios from "axios";
+<<<<<<< HEAD
 import api from "../../lib/api";
 import { saveUserAuth } from "../../lib/auth";
+||||||| a5b493c
+import api from "../../lib/api";
+=======
+>>>>>>> f378c14
 import Layout from "../../components/layout";
+import { useAuth } from "../../hooks/useAuth";
 
 interface LoginFormData {
     email: string;
@@ -11,15 +23,30 @@ interface LoginFormData {
 }
 
 export default function LoginPage() {
+    const { login } = useAuth();
+    const navigate = useNavigate();
+    const location = useLocation();
+
+    // Redirect to the page the user originally wanted, or /dashboard
+    const from = (location.state as { from?: { pathname: string } })?.from
+        ?.pathname ?? "/dashboard";
+
     const [formData, setFormData] = useState<LoginFormData>({
         email: "",
         password: "",
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+<<<<<<< HEAD
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const redirectPath = searchParams.get("redirect") || "/dashboard";
+||||||| a5b493c
+    const navigate = useNavigate();
+=======
+    const [searchParams] = useSearchParams();
+    const redirectPath = searchParams.get("redirect") || from;
+>>>>>>> f378c14
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -36,6 +63,7 @@ export default function LoginPage() {
         setError(null);
 
         try {
+<<<<<<< HEAD
             const response = await api.post("/auth/login", formData);
             const data = response.data;
 
@@ -45,10 +73,29 @@ export default function LoginPage() {
             } else {
                 throw new Error("No token received from server");
             }
+||||||| a5b493c
+            const response = await api.post("/auth/login", formData);
+            const data = response.data;
+
+            // Store token and user info
+            if (data.token) {
+                localStorage.setItem("token", data.token);
+                // Redirect to dashboard or home page
+                navigate("/dashboard");
+            } else {
+                throw new Error("No token received");
+            }
+=======
+            await login(formData.email, formData.password);
+            navigate(redirectPath, { replace: true });
+>>>>>>> f378c14
         } catch (err) {
             let errorMessage = "Invalid email or password";
             if (axios.isAxiosError(err)) {
-                errorMessage = err.response?.data?.message || err.message;
+                errorMessage =
+                    err.response?.data?.message ??
+                    err.response?.data?.error ??
+                    err.message;
             } else if (err instanceof Error) {
                 errorMessage = err.message;
             }

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
-import api from "../../lib/api";
 import Layout from "../../components/layout";
+import { useAuth } from "../../hooks/useAuth";
 
 interface RegisterFormData {
     firstName: string;
@@ -13,6 +13,9 @@ interface RegisterFormData {
 }
 
 export default function RegisterPage() {
+    const { register } = useAuth();
+    const navigate = useNavigate();
+
     const [formData, setFormData] = useState<RegisterFormData>({
         firstName: "",
         lastName: "",
@@ -23,7 +26,12 @@ export default function RegisterPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState(false);
+<<<<<<< HEAD
     const navigate = useNavigate();
+||||||| a5b493c
+    const navigate = useNavigate();
+=======
+>>>>>>> f378c14
     const [searchParams] = useSearchParams();
     const redirectPath = searchParams.get("redirect");
 
@@ -67,9 +75,20 @@ export default function RegisterPage() {
         }
 
         try {
+<<<<<<< HEAD
             await api.post("/auth/register", {
                 first_name: formData.firstName.trim(),
                 last_name: formData.lastName.trim(),
+||||||| a5b493c
+            await api.post("/auth/register", {
+                firstName: formData.firstName,
+                lastName: formData.lastName,
+                email: formData.email,
+=======
+            await register({
+                firstName: formData.firstName.trim(),
+                lastName: formData.lastName.trim(),
+>>>>>>> f378c14
                 email: formData.email.trim(),
                 password: formData.password,
             });
@@ -87,8 +106,17 @@ export default function RegisterPage() {
         } catch (err) {
             let errorMessage = "An error occurred during registration";
             if (axios.isAxiosError(err)) {
+<<<<<<< HEAD
                 errorMessage = err.response?.data?.message ||
                     err.response?.data?.error || err.message;
+||||||| a5b493c
+                errorMessage = err.response?.data?.message || err.message;
+=======
+                errorMessage =
+                    err.response?.data?.message ??
+                    err.response?.data?.error ??
+                    err.message;
+>>>>>>> f378c14
             } else if (err instanceof Error) {
                 errorMessage = err.message;
             }
