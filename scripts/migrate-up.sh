@@ -14,7 +14,8 @@ echo "Database URL: $DB_URL"
 echo "Migrations path: ./internal/db/migrations"
 
 # Run migrations
-migrate -database $DB_URL -path ./internal/db/migrations up
+MIGRATE_BIN=$(command -v migrate || echo "$(go env GOPATH)/bin/migrate")
+"$MIGRATE_BIN" -database "$DB_URL" -path ./internal/db/migrations up
 
 # Check the exit code
 if [ $? -eq 0 ]; then

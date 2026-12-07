@@ -189,7 +189,7 @@ INSERT INTO events (
     $40, -- longitude
     CURRENT_TIMESTAMP, -- created_at
     CURRENT_TIMESTAMP  -- updated_at
-) RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+) RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount
 `
 
 type CreateEventParams struct {
@@ -323,6 +323,9 @@ func (q *Queries) CreateEvent(ctx context.Context, arg CreateEventParams) (Event
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }
@@ -547,7 +550,7 @@ func (q *Queries) GetDashboardStats(ctx context.Context) (GetDashboardStatsRow, 
 }
 
 const getEventByID = `-- name: GetEventByID :one
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
 WHERE id = $1
 `
 
@@ -598,12 +601,15 @@ func (q *Queries) GetEventByID(ctx context.Context, id pgtype.UUID) (Event, erro
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }
 
 const getEventBySlug = `-- name: GetEventBySlug :one
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
 WHERE slug = $1
 `
 
@@ -654,12 +660,15 @@ func (q *Queries) GetEventBySlug(ctx context.Context, slug string) (Event, error
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }
 
 const getRecentEvents = `-- name: GetRecentEvents :many
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
 WHERE start_time >= CURRENT_TIMESTAMP - INTERVAL '1 day'
 ORDER BY
     CASE
@@ -722,6 +731,9 @@ func (q *Queries) GetRecentEvents(ctx context.Context, limit int32) ([]Event, er
 			&i.Country,
 			&i.Latitude,
 			&i.Longitude,
+			&i.SurgeEnabled,
+			&i.SurgeMultiplier,
+			&i.StakeAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -852,7 +864,7 @@ func (q *Queries) IncrementCouponUsage(ctx context.Context, id pgtype.UUID) (Cou
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
     ORDER BY start_time DESC
 LIMIT $1 OFFSET $2
 `
@@ -915,6 +927,9 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event
 			&i.Country,
 			&i.Latitude,
 			&i.Longitude,
+			&i.SurgeEnabled,
+			&i.SurgeMultiplier,
+			&i.StakeAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -927,7 +942,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]Event
 }
 
 const listEventsByAdmin = `-- name: ListEventsByAdmin :many
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
     WHERE admin_id = $1
 ORDER BY start_time DESC
 `
@@ -985,6 +1000,9 @@ func (q *Queries) ListEventsByAdmin(ctx context.Context, adminID pgtype.UUID) ([
 			&i.Country,
 			&i.Latitude,
 			&i.Longitude,
+			&i.SurgeEnabled,
+			&i.SurgeMultiplier,
+			&i.StakeAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -997,7 +1015,7 @@ func (q *Queries) ListEventsByAdmin(ctx context.Context, adminID pgtype.UUID) ([
 }
 
 const searchByName = `-- name: SearchByName :many
-SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude FROM events
+SELECT id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount FROM events
     WHERE title ILIKE '%' || $1 || '%'
     OR description ILIKE '%' || $1 || '%'
     OR slug ILIKE '%' || $1 || '%'
@@ -1064,6 +1082,9 @@ func (q *Queries) SearchByName(ctx context.Context, arg SearchByNameParams) ([]E
 			&i.Country,
 			&i.Latitude,
 			&i.Longitude,
+			&i.SurgeEnabled,
+			&i.SurgeMultiplier,
+			&i.StakeAmount,
 		); err != nil {
 			return nil, err
 		}
@@ -1104,7 +1125,7 @@ SET
     status = $13,
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $1
-RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount
 `
 
 type UpdateEventParams struct {
@@ -1184,6 +1205,9 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Event
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }
@@ -1228,7 +1252,7 @@ SET
     country = $36,
     updated_at = CURRENT_TIMESTAMP
 WHERE slug = $1
-RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount
 `
 
 type UpdateEventBySlugParams struct {
@@ -1354,6 +1378,9 @@ func (q *Queries) UpdateEventBySlug(ctx context.Context, arg UpdateEventBySlugPa
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }
@@ -1363,7 +1390,7 @@ UPDATE events
 SET status = $2,
     updated_at = CURRENT_TIMESTAMP
 WHERE slug = $1
-RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude
+RETURNING id, title, description, banner, icon, admin_id, start_time, end_time, location, total_seats, available_seats, created_at, updated_at, slug, status, organizer_name, organizer_email, organizer_phone, organization, contact_email, contact_phone, refund_policy, terms_and_conditions, event_type, category, max_tickets_per_user, booking_start_time, booking_end_time, tags, website_url, facebook_url, twitter_url, instagram_url, linkedin_url, venue_name, address_line1, address_line2, city, state, postal_code, country, latitude, longitude, surge_enabled, surge_multiplier, stake_amount
 `
 
 type UpdateEventStatusBySlugParams struct {
@@ -1418,6 +1445,9 @@ func (q *Queries) UpdateEventStatusBySlug(ctx context.Context, arg UpdateEventSt
 		&i.Country,
 		&i.Latitude,
 		&i.Longitude,
+		&i.SurgeEnabled,
+		&i.SurgeMultiplier,
+		&i.StakeAmount,
 	)
 	return i, err
 }

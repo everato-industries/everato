@@ -25,17 +25,6 @@ GOTAGS := -tags=prod
 all: build
 .PHONY: all
 
-<<<<<<< HEAD
-db:
-	sudo docker compose -f docker/docker-compose.yaml down postgres
-.PHONY: db
-
-install: sqlc golangci air golang-migrate tailwind templ browser-sync
-	sudo chmod -R +x ./scripts
-||||||| a5b493c
-install: sqlc golangci air golang-migrate tailwind templ browser-sync
-	sudo chmod -R +x ./scripts
-=======
 ## ─────────────────────────────────────────────────────────────────────────────
 ## Tool Installation & Setup
 ## ─────────────────────────────────────────────────────────────────────────────
@@ -43,7 +32,6 @@ install: sqlc golangci air golang-migrate tailwind templ browser-sync
 install: sqlc golangci air golang-migrate
 	@chmod +x ./scripts/*.sh 2>/dev/null || true
 	@echo ">> Setup complete. Install frontend dependencies with: make frontend-install"
->>>>>>> f378c14
 .PHONY: install
 
 sqlc:
@@ -64,7 +52,7 @@ air:
 
 golang-migrate:
 	@echo ">> Installing golang-migrate..."
-	@go install github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+	@go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 .PHONY: golang-migrate
 
 ## ─────────────────────────────────────────────────────────────────────────────
@@ -207,6 +195,44 @@ migrate-new:
 		echo ">> Creating migration files..."; \
 		migrate create -ext sql -dir $(MIGRATIONS_DIR) -seq "$$name";
 .PHONY: migrate-new
+
+## ─────────────────────────────────────────────────────────────────────────────
+## AI Copilot Service Targets (Python + LangChain + Gemini)
+## ─────────────────────────────────────────────────────────────────────────────
+
+AI_DIR := ai-service
+AI_PYTHON := $(AI_DIR)/.venv/bin/python
+
+ai-install:
+	@echo ">> Setting up Python AI Copilot virtual environment..."
+	@cd $(AI_DIR) && (uv venv .venv 2>/dev/null || python3 -m venv .venv) && \
+		(uv pip install --python .venv/bin/python -r requirements.txt 2>/dev/null || .venv/bin/pip install -r requirements.txt)
+.PHONY: ai-install
+
+ai-dev:
+	@echo ">> Starting Everato AI Copilot service on http://localhost:8001..."
+	@cd $(AI_DIR) && .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+.PHONY: ai-dev
+
+ai-test:
+	@echo ">> Running AI Copilot pytest suite..."
+	@cd $(AI_DIR) && .venv/bin/pytest -v
+.PHONY: ai-test
+
+## Run all services concurrently (Go backend, React frontend, Python AI Copilot)
+dev-all:
+	@echo ">> Starting Go Backend (:8080), Frontend (:5173), and AI Copilot (:8001)..."
+	@trap 'kill 0' EXIT; \
+		$(MAKE) dev & \
+		$(MAKE) frontend-dev & \
+		$(MAKE) ai-dev & \
+		wait
+.PHONY: dev-all
+
+## Run all tests across Go backend, Python AI service, and Frontend build
+test-all: test ai-test frontend-build
+	@echo "✅ All Go, Python AI, and Frontend checks passed!"
+.PHONY: test-all
 
 ## ─────────────────────────────────────────────────────────────────────────────
 ## Clean

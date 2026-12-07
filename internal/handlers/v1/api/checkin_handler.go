@@ -75,8 +75,32 @@ func (h *CheckinHandler) RegisterRoutes(router *mux.Router) {
 
 	protected.HandleFunc("/scan", h.ScanTicket).Methods(http.MethodPost)
 	protected.HandleFunc("/validate", h.ScanTicket).Methods(http.MethodPost)
+	protected.HandleFunc("/offline-sync", h.SyncOffline).Methods(http.MethodPost)
+	protected.HandleFunc("/events/{eventID}/offline-manifest", h.OfflineManifest).Methods(http.MethodGet)
 	protected.HandleFunc("/events/{eventID}/stats", h.GetStats).Methods(http.MethodGet)
 	protected.HandleFunc("/events/{eventID}/attendees", h.GetAttendees).Methods(http.MethodGet)
+}
+
+// OfflineManifest downloads a signed manifest for zero-internet PWA check-in.
+func (h *CheckinHandler) OfflineManifest(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"error": "No database connection"})
+		return
+	}
+	secret := utils.GetEnv("JWT_SECRET", "SUPER_SECRET_KEY")
+	checkin.GetOfflineManifest(wr, h.Repo, secret)
+}
+
+// SyncOffline batch-syncs check-ins recorded while offline.
+func (h *CheckinHandler) SyncOffline(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil || h.Conn == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"error": "No database connection"})
+		return
+	}
+	secret := utils.GetEnv("JWT_SECRET", "SUPER_SECRET_KEY")
+	checkin.SyncOfflineCheckins(wr, h.Repo, h.Conn, secret)
 }
 
 // ScanTicket processes a scanned QR code to validate and record check-in.

@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/dtg-lucifer/everato/internal/db/repository"
+	"github.com/dtg-lucifer/everato/internal/services/certificate"
+	"github.com/dtg-lucifer/everato/internal/services/pulse"
 	"github.com/dtg-lucifer/everato/internal/services/ticket"
 	"github.com/dtg-lucifer/everato/internal/utils"
 	"github.com/dtg-lucifer/everato/pkg"
@@ -60,21 +62,38 @@ func ValidateAndCheckin(
 		return
 	}
 
-	// 1. Verify HMAC signature
-	payload, err := ticket.VerifyQRData(dto.QRData, hmacSecret)
-	if err != nil {
-		logger.StdoutLogger.Warn("Invalid QR scan attempt", "error", err, "qr_data", dto.QRData[:20])
-		wr.Status(http.StatusUnprocessableEntity).Json(utils.M{
-			"error":   "Invalid or tampered QR code",
-			"message": err.Error(),
-		})
-		return
-	}
-
 	ctx := context.Background()
 
-	// 2. Look up ticket by the QR data string
-	t, err := repo.GetTicketByQRData(ctx, dto.QRData)
+	// 1. Verify either rotating TOTP QR (RQR1:...) or static HMAC QR
+	var t repository.Ticket
+	var eventIDStr string
+	var err error
+	if tid, eid, rotErr := ticket.VerifyRotatingQRToken(dto.QRData, hmacSecret, time.Now()); rotErr == nil {
+		eventIDStr = eid
+		tUUID := pgtype.UUID{}
+		if scanErr := tUUID.Scan(tid); scanErr != nil {
+			wr.Status(http.StatusBadRequest).Json(utils.M{"error": "Invalid ticket ID in rotating QR"})
+			return
+		}
+		t, err = repo.GetTicketByID(ctx, tUUID)
+	} else {
+		payload, verifyErr := ticket.VerifyQRData(dto.QRData, hmacSecret)
+		if verifyErr != nil {
+			prefix := dto.QRData
+			if len(prefix) > 20 {
+				prefix = prefix[:20]
+			}
+			logger.StdoutLogger.Warn("Invalid QR scan attempt", "error", verifyErr, "qr_data", prefix)
+			wr.Status(http.StatusUnprocessableEntity).Json(utils.M{
+				"error":   "Invalid, expired, or tampered QR code",
+				"message": rotErr.Error(),
+			})
+			return
+		}
+		eventIDStr = payload.EventID
+		t, err = repo.GetTicketByQRData(ctx, dto.QRData)
+	}
+
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			wr.Status(http.StatusNotFound).Json(utils.M{"error": "Ticket not found"})
@@ -120,7 +139,7 @@ func ValidateAndCheckin(
 
 	// 6. Parse IDs for attendance record
 	eventUUID := pgtype.UUID{}
-	if scanErr := eventUUID.Scan(payload.EventID); scanErr != nil {
+	if scanErr := eventUUID.Scan(eventIDStr); scanErr != nil {
 		logger.Error("Failed to parse event UUID", "error", scanErr)
 		wr.Status(http.StatusInternalServerError).Json(utils.M{"error": "Internal server error"})
 		return
@@ -174,18 +193,40 @@ func ValidateAndCheckin(
 		return
 	}
 
+	// Post-checkin prize-winning automations:
+	// 1. Auto-issue verifiable Proof-of-Attendance certificate
+	cert, _ := certificate.IssueCertificateForTicket(ctx, repo, updatedTicket.ID, hmacSecret)
+	// 2. Auto-refund Stake-to-RSVP deposit if held
+	refundedEscrow, stakeRefunded := certificate.AutoRefundStakeOnCheckin(ctx, repo, t.BookingID)
+	// 3. Broadcast real-time check-in event to Live Pulse SSE subscribers
+	pulse.GlobalHub.Broadcast(eventIDStr, "checkin", utils.M{
+		"ticket_id":     updatedTicket.ID.String(),
+		"ticket_number": updatedTicket.TicketNumber,
+		"location":      dto.Location,
+		"stake_refunded": stakeRefunded,
+	})
+
 	logger.Info("Ticket checked in successfully",
 		"ticket_id", t.ID.String(),
 		"ticket_number", t.TicketNumber,
 	)
 
+	respData := utils.M{
+		"ticket_id":      updatedTicket.ID.String(),
+		"ticket_number":  updatedTicket.TicketNumber,
+		"checked_in_at":  updatedTicket.CheckedInAt.Time.UTC().Format(time.RFC3339),
+		"stake_refunded": stakeRefunded,
+	}
+	if cert != nil {
+		respData["certificate_code"] = cert.CertCode
+	}
+	if refundedEscrow != nil && refundedEscrow.RefundRef.Valid {
+		respData["stake_refund_ref"] = refundedEscrow.RefundRef.String
+	}
+
 	wr.Status(http.StatusOK).Json(utils.M{
 		"message": "Check-in successful",
-		"data": utils.M{
-			"ticket_id":      updatedTicket.ID.String(),
-			"ticket_number":  updatedTicket.TicketNumber,
-			"checked_in_at":  updatedTicket.CheckedInAt.Time.UTC().Format(time.RFC3339),
-		},
+		"data":    respData,
 	})
 }
 

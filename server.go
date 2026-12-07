@@ -62,7 +62,6 @@ func NewServer(cfg *config.Config) *Server {
 // 4. Timeout - Enforces request timeout limits from configuration
 func (s *Server) initializeMiddlewares() {
 	s.Router.Use(middlewares.RequestIDMiddleware)
-	s.Router.Use(middlewares.CorsMiddleware)
 	s.Router.Use(middlewares.LoggerMiddleware)
 
 	// Add a timeout middleware based on the configuration
@@ -107,9 +106,6 @@ func (s *Server) initializeRoutes() {
 	// Booking creation, management, and availability checking
 	api.NewBookingHandler(s.Cfg).RegisterRoutes(apivx)
 
-<<<<<<< HEAD
-||||||| a5b493c
-=======
 	// Route Group: Tickets
 	// Ticket management and QR code retrieval
 	api.NewTicketHandler(s.Cfg).RegisterRoutes(apivx)
@@ -121,7 +117,15 @@ func (s *Server) initializeRoutes() {
 	// Route Group: Payments
 	// Multi-provider payments (Razorpay, Stripe, Cashfree)
 	api.NewPaymentHandler(s.Cfg).RegisterRoutes(apivx)
->>>>>>> f378c14
+
+	// Route Group: Live Pulse (SSE, Seat Locking, Dynamic Pricing, Q&A, Booths)
+	api.NewPulseHandler(s.Cfg).RegisterRoutes(apivx)
+
+	// Route Group: Certificates & Stake-to-RSVP Escrows
+	api.NewCertificateHandler(s.Cfg).RegisterRoutes(apivx)
+
+	// Route Group: Smart Attendee Matchmaking
+	api.NewMatchmakingHandler(s.Cfg).RegisterRoutes(apivx)
 	// --------------------------------------------------------------
 	// @TODO: User routes - User profile, management, etc.
 	// --------------------------------------------------------------
@@ -157,9 +161,9 @@ func (s *Server) Start() error {
 	addr := ":" + strconv.Itoa(s.Cfg.Server.Port)
 	logger.Info("Server started running on", "port", addr)
 
-	// Start the HTTP server with the configured router
-	// This call is blocking and will only return on error
-	return http.ListenAndServe(addr, s.Router)
+	// Start the HTTP server with the configured router wrapped in global CORS middleware
+	// (Wrapping at the top level ensures OPTIONS preflight requests succeed before mux method matching)
+	return http.ListenAndServe(addr, middlewares.CorsMiddleware(s.Router))
 }
 
 // Stop gracefully stops the server.

@@ -423,6 +423,15 @@ type Attendance struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type AttendeeProfile struct {
+	UserID     pgtype.UUID        `json:"user_id"`
+	Bio        string             `json:"bio"`
+	Skills     []string           `json:"skills"`
+	Interests  []string           `json:"interests"`
+	LookingFor string             `json:"looking_for"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Booking struct {
 	ID             pgtype.UUID        `json:"id"`
 	EventID        pgtype.UUID        `json:"event_id"`
@@ -447,6 +456,27 @@ type BookingTicket struct {
 	PricePerUnit pgtype.Numeric     `json:"price_per_unit"`
 	Subtotal     pgtype.Numeric     `json:"subtotal"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type BoothVisit struct {
+	ID           pgtype.UUID        `json:"id"`
+	BoothID      pgtype.UUID        `json:"booth_id"`
+	EventID      pgtype.UUID        `json:"event_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	PointsEarned int32              `json:"points_earned"`
+	VisitedAt    pgtype.Timestamptz `json:"visited_at"`
+}
+
+type Certificate struct {
+	ID           pgtype.UUID        `json:"id"`
+	CertCode     string             `json:"cert_code"`
+	TicketID     pgtype.UUID        `json:"ticket_id"`
+	EventID      pgtype.UUID        `json:"event_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	AttendeeName string             `json:"attendee_name"`
+	EventTitle   string             `json:"event_title"`
+	Signature    string             `json:"signature"`
+	IssuedAt     pgtype.Timestamptz `json:"issued_at"`
 }
 
 type Coupon struct {
@@ -506,6 +536,59 @@ type Event struct {
 	Country            pgtype.Text        `json:"country"`
 	Latitude           pgtype.Numeric     `json:"latitude"`
 	Longitude          pgtype.Numeric     `json:"longitude"`
+	SurgeEnabled       bool               `json:"surge_enabled"`
+	SurgeMultiplier    pgtype.Numeric     `json:"surge_multiplier"`
+	StakeAmount        pgtype.Numeric     `json:"stake_amount"`
+}
+
+type EventBooth struct {
+	ID          pgtype.UUID        `json:"id"`
+	EventID     pgtype.UUID        `json:"event_id"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Points      int32              `json:"points"`
+	QrToken     string             `json:"qr_token"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type EventQuestion struct {
+	ID         pgtype.UUID        `json:"id"`
+	EventID    pgtype.UUID        `json:"event_id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	AuthorName string             `json:"author_name"`
+	Question   string             `json:"question"`
+	Upvotes    int32              `json:"upvotes"`
+	IsAnswered bool               `json:"is_answered"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type EventQuestionUpvote struct {
+	QuestionID pgtype.UUID        `json:"question_id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type SeatLock struct {
+	ID           pgtype.UUID        `json:"id"`
+	EventID      pgtype.UUID        `json:"event_id"`
+	TicketTypeID pgtype.UUID        `json:"ticket_type_id"`
+	SeatLabel    string             `json:"seat_label"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	Status       string             `json:"status"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type StakeEscrow struct {
+	ID         pgtype.UUID        `json:"id"`
+	BookingID  pgtype.UUID        `json:"booking_id"`
+	EventID    pgtype.UUID        `json:"event_id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	Amount     pgtype.Numeric     `json:"amount"`
+	Status     string             `json:"status"`
+	RefundRef  pgtype.Text        `json:"refund_ref"`
+	RefundedAt pgtype.Timestamptz `json:"refunded_at"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type SuperUser struct {
@@ -523,28 +606,6 @@ type SuperUser struct {
 
 type Ticket struct {
 	ID           pgtype.UUID        `json:"id"`
-<<<<<<< HEAD
-	Price        float64            `json:"price"`
-	Status       TicketStatus       `json:"status"`
-	EventID      pgtype.UUID        `json:"event_id"`
-	UserID       pgtype.UUID        `json:"user_id"`
-	TicketType   pgtype.UUID        `json:"ticket_type"`
-	BookingID    pgtype.UUID        `json:"booking_id"`
-	QrCode       pgtype.Text        `json:"qr_code"`
-	TicketNumber pgtype.Text        `json:"ticket_number"`
-	CheckedIn    bool               `json:"checked_in"`
-	CheckedInAt  pgtype.Timestamptz `json:"checked_in_at"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-||||||| a5b493c
-	ID         pgtype.UUID  `json:"id"`
-	Price      float64      `json:"price"`
-	Status     TicketStatus `json:"status"`
-	EventID    pgtype.UUID  `json:"event_id"`
-	UserID     pgtype.UUID  `json:"user_id"`
-	TicketType pgtype.UUID  `json:"ticket_type"`
-	BookingID  pgtype.UUID  `json:"booking_id"`
-	QrCode     pgtype.Text  `json:"qr_code"`
-=======
 	BookingID    pgtype.UUID        `json:"booking_id"`
 	TicketTypeID pgtype.UUID        `json:"ticket_type_id"`
 	TicketNumber string             `json:"ticket_number"`
@@ -554,7 +615,6 @@ type Ticket struct {
 	CheckedInAt  pgtype.Timestamptz `json:"checked_in_at"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
->>>>>>> f378c14
 }
 
 type TicketType struct {

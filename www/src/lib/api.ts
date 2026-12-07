@@ -190,13 +190,9 @@ export const bookingAPI = {
     checkInTicket: (code: string) => {
         return api.post("/bookings/checkin", { code });
     },
-<<<<<<< HEAD
-||||||| a5b493c
-=======
     checkAvailability: (eventId: string) => {
         return api.get(`/events/${eventId}/availability`);
     },
->>>>>>> f378c14
 };
 
 export const adminAPI = {
@@ -372,6 +368,118 @@ export const paymentAPI = {
     /** Verify payment signature or completion */
     verifyPayment: (data: VerifyPaymentRequest) =>
         api.post("/payments/verify", data),
+};
+
+// ─── Prize-Winning Features APIs ──────────────────────────────────────────────
+
+const AI_SERVICE_URL =
+    import.meta.env.VITE_AI_SERVICE_URL || "http://localhost:8001";
+
+export const pulseAPI = {
+    getSeatMap: (eventId: string) => api.get(`/pulse/events/${eventId}/seats`),
+    lockSeat: (eventId: string, seatLabel: string) =>
+        api.post(`/pulse/events/${eventId}/seats/lock`, {
+            seat_label: seatLabel,
+        }),
+    unlockSeat: (eventId: string, seatLabel: string) =>
+        api.post(`/pulse/events/${eventId}/seats/unlock`, {
+            seat_label: seatLabel,
+        }),
+    getDynamicPricing: (eventId: string) =>
+        api.get(`/pulse/events/${eventId}/pricing`),
+    getQuestions: (eventId: string) => api.get(`/pulse/events/${eventId}/qa`),
+    askQuestion: (eventId: string, question: string, authorName: string) =>
+        api.post(`/pulse/events/${eventId}/qa`, {
+            question,
+            author_name: authorName,
+        }),
+    upvoteQuestion: (eventId: string, questionId: string) =>
+        api.post(`/pulse/events/${eventId}/qa/${questionId}/upvote`),
+    getBooths: (eventId: string) => api.get(`/pulse/events/${eventId}/booths`),
+    createBooth: (
+        eventId: string,
+        name: string,
+        description: string,
+        points: number
+    ) =>
+        api.post(`/pulse/events/${eventId}/booths`, {
+            name,
+            description,
+            points,
+        }),
+    scanBooth: (eventId: string, qrToken: string) =>
+        api.post(`/pulse/events/${eventId}/booths/scan`, {
+            qr_token: qrToken,
+        }),
+};
+
+export const certificateAPI = {
+    getMyCertificates: () => api.get("/certificates/my"),
+    claimCertificate: (ticketId: string) =>
+        api.post(`/certificates/claim/${ticketId}`),
+    verifyCertificate: (certCode: string) =>
+        api.get(`/certificates/verify/${certCode}`),
+    getMyStakes: () => api.get("/stakes/my"),
+    lockStake: (bookingId: string, eventId: string, amount: number) =>
+        api.post("/stakes/lock", {
+            booking_id: bookingId,
+            event_id: eventId,
+            amount,
+        }),
+};
+
+export const matchmakingAPI = {
+    upsertProfile: (data: {
+        bio: string;
+        skills: string[];
+        interests: string[];
+        looking_for: string;
+    }) => api.put("/matchmaking/profile", data),
+    getEventMatches: (eventId: string) =>
+        api.get(`/matchmaking/events/${eventId}/matches`),
+};
+
+export const rotatingTicketAPI = {
+    getRotatingQR: (ticketId: string) =>
+        api.get(`/tickets/${ticketId}/rotating-qr`),
+    getOfflineManifest: (eventId: string) =>
+        api.get(`/checkin/events/${eventId}/offline-manifest`),
+    syncOfflineCheckins: (
+        scans: Array<{
+            ticket_id?: string;
+            qr_data?: string;
+            location?: string;
+            device_info?: string;
+            scanned_at?: string;
+        }>
+    ) => api.post("/checkin/offline-sync", { scans }),
+};
+
+export const aiCopilotAPI = {
+    copilot: (prompt: string, adminId = "") => {
+        const token = localStorage.getItem("token") || "";
+        return axios.post(
+            `${AI_SERVICE_URL}/ai/copilot`,
+            { prompt, admin_id: adminId },
+            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        );
+    },
+    generateEvent: (prompt: string, adminId = "") => {
+        const token = localStorage.getItem("token") || "";
+        return axios.post(
+            `${AI_SERVICE_URL}/ai/generate-event`,
+            { prompt, admin_id: adminId },
+            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        );
+    },
+    analyticsAsk: (prompt: string) => {
+        const token = localStorage.getItem("token") || "";
+        return axios.post(
+            `${AI_SERVICE_URL}/ai/analytics-ask`,
+            { prompt },
+            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        );
+    },
 };
 
 export default api;

@@ -9,7 +9,10 @@ import (
 
 func CorsMiddleware(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origins_w_comma := utils.GetEnv("CORS_ORIGINS", "localhost:3000,localhost:8080")
+		origins_w_comma := utils.GetEnv(
+			"CORS_ORIGINS",
+			"http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost:8080",
+		)
 
 		// Always set CORS headers
 		host := r.Header.Get("Origin")
@@ -18,7 +21,7 @@ func CorsMiddleware(h http.Handler) http.Handler {
 			host = r.Header.Get("Host")
 		}
 
-		if strings.Contains(origins_w_comma, host) {
+		if origins_w_comma == "*" || strings.Contains(origins_w_comma, host) {
 			// Set the allowed origins
 			w.Header().Set("Access-Control-Allow-Origin", host)
 		}

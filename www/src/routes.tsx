@@ -11,6 +11,9 @@ import CreateEventPage from "./pages/create-event";
 import EditEventPage from "./pages/edit-event";
 import BookingPage from "./pages/booking";
 import MyTicketsPage from "./pages/my-tickets";
+import AICopilotPage from "./pages/ai-copilot";
+import LivePulsePage from "./pages/live-pulse";
+import VerifyCertificatePage from "./pages/verify-certificate";
 import ProtectedRoute from "./components/protected-route";
 
 export default function AppRoutes() {
@@ -20,6 +23,10 @@ export default function AppRoutes() {
             <Route path="/" element={<HomePage />} />
             <Route path="/events" element={<EventsPage />} />
             <Route path="/events/:slug" element={<EventDetailPage />} />
+            <Route path="/events/:slug/live" element={<LivePulsePage />} />
+            <Route path="/ai-copilot" element={<AICopilotPage />} />
+            <Route path="/verify" element={<VerifyCertificatePage />} />
+            <Route path="/verify/:certCode" element={<VerifyCertificatePage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/auth/login" element={<LoginPage />} />
             <Route path="/auth/register" element={<RegisterPage />} />

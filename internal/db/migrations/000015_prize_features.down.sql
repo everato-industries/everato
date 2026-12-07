@@ -1,0 +1,13 @@
+DROP TABLE IF EXISTS stake_escrows CASCADE;
+DROP TABLE IF EXISTS certificates CASCADE;
+DROP TABLE IF EXISTS booth_visits CASCADE;
+DROP TABLE IF EXISTS event_booths CASCADE;
+DROP TABLE IF EXISTS event_question_upvotes CASCADE;
+DROP TABLE IF EXISTS event_questions CASCADE;
+DROP TABLE IF EXISTS attendee_profiles CASCADE;
+DROP TABLE IF EXISTS seat_locks CASCADE;
+
+ALTER TABLE events
+DROP COLUMN IF EXISTS surge_enabled,
+DROP COLUMN IF EXISTS surge_multiplier,
+DROP COLUMN IF EXISTS stake_amount;

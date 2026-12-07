@@ -585,23 +585,11 @@ func createSeededBookingWithTicket(
 
 		createdTicket, err := repo.CreateTicket(ctx, repository.CreateTicketParams{
 			ID:           tPg,
-<<<<<<< HEAD
-			Price:        tt.Price,
-			Status:       repository.TicketStatusBOOKED,
-			EventID:      eventID,
-			UserID:       userID,
-			TicketType:   tt.ID,
-			BookingID:    booking.ID,
-			QrCode:       pgtype.Text{String: qr, Valid: true},
-			TicketNumber: pgtype.Text{String: ticketNum, Valid: true},
-||||||| a5b493c
-=======
 			BookingID:    booking.ID,
 			TicketTypeID: tt.ID,
 			TicketNumber: ticketNum,
 			QrCodeData:   qr,
 			QrCodeImage:  pgtype.Text{Valid: false},
->>>>>>> f378c14
 		})
 		if err == nil && markFirstCheckedIn && q == 0 {
 			_, _ = repo.MarkTicketCheckedIn(ctx, createdTicket.ID)

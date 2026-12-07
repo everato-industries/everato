@@ -72,7 +72,19 @@ func (h *TicketHandler) RegisterRoutes(router *mux.Router) {
 	protected.Use(guard.Guard)
 
 	protected.HandleFunc("/booking/{bookingID}", h.GetTicketsByBooking).Methods(http.MethodGet)
+	protected.HandleFunc("/{ticketID}/rotating-qr", h.GetRotatingQR).Methods(http.MethodGet)
 	protected.HandleFunc("/{ticketID}", h.GetTicketByID).Methods(http.MethodGet)
+}
+
+// GetRotatingQR returns a 30-second anti-screenshot rotating QR token & image.
+func (h *TicketHandler) GetRotatingQR(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"error": "No database connection"})
+		return
+	}
+	secret := utils.GetEnv("JWT_SECRET", "SUPER_SECRET_KEY")
+	ticket.GetRotatingQR(wr, h.Repo, secret)
 }
 
 // GetTicketsByBooking handles retrieval of all tickets associated with a booking.
