@@ -480,7 +480,6 @@ func (q *Queries) GetEventSeatLocks(ctx context.Context, eventID pgtype.UUID) ([
 }
 
 const getEventTicketsForOfflineManifest = `-- name: GetEventTicketsForOfflineManifest :many
-
 SELECT
     t.id AS ticket_id,
     t.ticket_number,
@@ -509,7 +508,6 @@ type GetEventTicketsForOfflineManifestRow struct {
 	Email        string      `json:"email"`
 }
 
-// ─── Offline Check-in Manifest ───────────────────────────────────────────────
 func (q *Queries) GetEventTicketsForOfflineManifest(ctx context.Context, eventID pgtype.UUID) ([]GetEventTicketsForOfflineManifestRow, error) {
 	rows, err := q.db.Query(ctx, getEventTicketsForOfflineManifest, eventID)
 	if err != nil {
@@ -554,6 +552,46 @@ func (q *Queries) GetRecentBookingCountForEvent(ctx context.Context, eventID pgt
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const getTicketAttendeeInfo = `-- name: GetTicketAttendeeInfo :one
+
+SELECT
+    t.id AS ticket_id,
+    t.ticket_number,
+    b.event_id,
+    u.first_name,
+    u.last_name,
+    u.email
+FROM tickets t
+JOIN bookings b ON b.id = t.booking_id
+JOIN users u ON u.id = b.user_id
+WHERE t.id = $1 AND t.deleted_at IS NULL
+LIMIT 1
+`
+
+type GetTicketAttendeeInfoRow struct {
+	TicketID     pgtype.UUID `json:"ticket_id"`
+	TicketNumber string      `json:"ticket_number"`
+	EventID      pgtype.UUID `json:"event_id"`
+	FirstName    string      `json:"first_name"`
+	LastName     string      `json:"last_name"`
+	Email        string      `json:"email"`
+}
+
+// ─── Offline Check-in Manifest ───────────────────────────────────────────────
+func (q *Queries) GetTicketAttendeeInfo(ctx context.Context, id pgtype.UUID) (GetTicketAttendeeInfoRow, error) {
+	row := q.db.QueryRow(ctx, getTicketAttendeeInfo, id)
+	var i GetTicketAttendeeInfoRow
+	err := row.Scan(
+		&i.TicketID,
+		&i.TicketNumber,
+		&i.EventID,
+		&i.FirstName,
+		&i.LastName,
+		&i.Email,
+	)
+	return i, err
 }
 
 const getTicketDetailsForCert = `-- name: GetTicketDetailsForCert :one

@@ -22,9 +22,10 @@ import (
 
 // ValidateAndCheckinDTO is the request body for scanning a QR code and checking in.
 type ValidateAndCheckinDTO struct {
-	QRData     string `json:"qr_data"`      // the raw QR string scanned by camera
-	Location   string `json:"location"`     // optional — gate/hall label
-	DeviceInfo string `json:"device_info"`  // optional — scanner device name
+	QRData       string `json:"qr_data"`       // the raw QR string scanned by camera (or ticket number/ID)
+	TicketNumber string `json:"ticket_number"` // optional manual ticket number (e.g. EVT-1234ABCD)
+	Location     string `json:"location"`      // optional — gate/hall label
+	DeviceInfo   string `json:"device_info"`   // optional — scanner device name
 }
 
 // ValidateAndCheckin processes a QR scan, verifies the HMAC signature,
@@ -57,18 +58,22 @@ func ValidateAndCheckin(
 		return
 	}
 
-	if dto.QRData == "" {
-		wr.Status(http.StatusBadRequest).Json(utils.M{"error": "qr_data is required"})
+	input := dto.QRData
+	if input == "" {
+		input = dto.TicketNumber
+	}
+	if input == "" {
+		wr.Status(http.StatusBadRequest).Json(utils.M{"error": "qr_data or ticket_number is required"})
 		return
 	}
 
 	ctx := context.Background()
 
-	// 1. Verify either rotating TOTP QR (RQR1:...) or static HMAC QR
+	// 1. Verify either rotating TOTP QR (RQR1:...), static HMAC QR, manual ticket number (EVT-...), or ticket UUID
 	var t repository.Ticket
 	var eventIDStr string
 	var err error
-	if tid, eid, rotErr := ticket.VerifyRotatingQRToken(dto.QRData, hmacSecret, time.Now()); rotErr == nil {
+	if tid, eid, rotErr := ticket.VerifyRotatingQRToken(input, hmacSecret, time.Now()); rotErr == nil {
 		eventIDStr = eid
 		tUUID := pgtype.UUID{}
 		if scanErr := tUUID.Scan(tid); scanErr != nil {
@@ -76,22 +81,32 @@ func ValidateAndCheckin(
 			return
 		}
 		t, err = repo.GetTicketByID(ctx, tUUID)
-	} else {
-		payload, verifyErr := ticket.VerifyQRData(dto.QRData, hmacSecret)
-		if verifyErr != nil {
-			prefix := dto.QRData
-			if len(prefix) > 20 {
-				prefix = prefix[:20]
-			}
-			logger.StdoutLogger.Warn("Invalid QR scan attempt", "error", verifyErr, "qr_data", prefix)
-			wr.Status(http.StatusUnprocessableEntity).Json(utils.M{
-				"error":   "Invalid, expired, or tampered QR code",
-				"message": rotErr.Error(),
-			})
-			return
-		}
+	} else if payload, verifyErr := ticket.VerifyQRData(input, hmacSecret); verifyErr == nil {
 		eventIDStr = payload.EventID
-		t, err = repo.GetTicketByQRData(ctx, dto.QRData)
+		t, err = repo.GetTicketByQRData(ctx, input)
+	} else if manualUUID, parseErr := uuid.Parse(input); parseErr == nil {
+		t, err = repo.GetTicketByID(ctx, pgtype.UUID{Bytes: manualUUID, Valid: true})
+		if err == nil {
+			if info, infoErr := repo.GetTicketAttendeeInfo(ctx, t.ID); infoErr == nil {
+				eventIDStr = uuid.UUID(info.EventID.Bytes).String()
+			}
+		}
+	} else if byNum, numErr := repo.GetTicketByNumber(ctx, input); numErr == nil {
+		t = byNum
+		if info, infoErr := repo.GetTicketAttendeeInfo(ctx, t.ID); infoErr == nil {
+			eventIDStr = uuid.UUID(info.EventID.Bytes).String()
+		}
+	} else {
+		prefix := input
+		if len(prefix) > 20 {
+			prefix = prefix[:20]
+		}
+		logger.StdoutLogger.Warn("Invalid QR/ticket scan attempt", "error", verifyErr, "input", prefix)
+		wr.Status(http.StatusUnprocessableEntity).Json(utils.M{
+			"error":   "Invalid, expired, or unrecognized QR code / Ticket ID",
+			"message": rotErr.Error(),
+		})
+		return
 	}
 
 	if err != nil {
@@ -102,6 +117,16 @@ func ValidateAndCheckin(
 			wr.Status(http.StatusInternalServerError).Json(utils.M{"error": "Database error"})
 		}
 		return
+	}
+
+	attendeeName := ""
+	attendeeEmail := ""
+	if info, infoErr := repo.GetTicketAttendeeInfo(ctx, t.ID); infoErr == nil {
+		attendeeName = info.FirstName + " " + info.LastName
+		attendeeEmail = info.Email
+		if eventIDStr == "" {
+			eventIDStr = uuid.UUID(info.EventID.Bytes).String()
+		}
 	}
 
 	// 3. Reject double check-in
@@ -214,6 +239,8 @@ func ValidateAndCheckin(
 	respData := utils.M{
 		"ticket_id":      updatedTicket.ID.String(),
 		"ticket_number":  updatedTicket.TicketNumber,
+		"attendee_name":  attendeeName,
+		"attendee_email": attendeeEmail,
 		"checked_in_at":  updatedTicket.CheckedInAt.Time.UTC().Format(time.RFC3339),
 		"stake_refunded": stakeRefunded,
 	}

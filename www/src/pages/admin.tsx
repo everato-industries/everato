@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import jsQR from "jsqr";
 import api, {
     adminAPI,
     bookingAPI,
+    checkinAPI,
     type Event,
     eventAPI,
+    pulseAPI,
 } from "../lib/api";
 import {
     type AdminUser,
     type AuthResponse,
     clearAuthData,
     getAdminUser,
+    getCookie,
     isAuthenticated,
     saveAuthData,
 } from "../lib/auth";
@@ -173,8 +177,40 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
 
 function AdminDashboard() {
     const [activeTab, setActiveTab] = useState<
-        "dashboard" | "events" | "checkin" | "team" | "settings"
+        | "dashboard"
+        | "events"
+        | "checkin"
+        | "team"
+        | "settings"
+        | "ai-copilot"
+        | "live-pulse"
     >("dashboard");
+    const [aiPrompt, setAiPrompt] = useState("");
+    const [aiLoading, setAiLoading] = useState(false);
+    const [aiReply, setAiReply] = useState("");
+    const [aiToolCalls, setAiToolCalls] = useState<
+        Array<{ tool: string; args: Record<string, unknown>; output: string }>
+    >([]);
+    const [pulseEventId, setPulseEventId] = useState("");
+    const [boothName, setBoothName] = useState("");
+    const [boothPoints, setBoothPoints] = useState(25);
+    const [boothMsg, setBoothMsg] = useState("");
+    const [cameraActive, setCameraActive] = useState(false);
+    const [cameraMsg, setCameraMsg] = useState("");
+    const gateVideoRef = useRef<HTMLVideoElement | null>(null);
+    const gateStreamRef = useRef<MediaStream | null>(null);
+
+    const stopGateCamera = useCallback(() => {
+        if (gateStreamRef.current) {
+            gateStreamRef.current.getTracks().forEach((t) => t.stop());
+            gateStreamRef.current = null;
+        }
+        setCameraActive(false);
+    }, []);
+
+    useEffect(() => {
+        return () => stopGateCamera();
+    }, [stopGateCamera]);
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
     const [stats, setStats] = useState<DashboardStats>({
@@ -256,7 +292,10 @@ function AdminDashboard() {
             if (statsRes.data) {
                 setStats(statsRes.data);
             }
-            const evList: Event[] = eventsRes.data?.data?.events || [];
+            const rawEv = eventsRes.data?.data;
+            const evList: Event[] = Array.isArray(rawEv)
+                ? rawEv
+                : rawEv?.events || [];
             setAllEventsList(evList);
             if (evList.length > 0 && !selectedEventId) {
                 setSelectedEventId(evList[0].id);
@@ -280,8 +319,12 @@ function AdminDashboard() {
                 sortBy: eventFilters.sortBy,
                 sortOrder: eventFilters.sortOrder,
             });
-            setEvents(res.data?.data?.events || []);
-            setTotalEventsCount(res.data?.data?.total || 0);
+            const raw = res.data?.data;
+            const list = Array.isArray(raw) ? raw : raw?.events || [];
+            setEvents(list);
+            setTotalEventsCount(
+                res.data?.pagination?.total_count ?? raw?.total ?? list.length,
+            );
         } catch (err) {
             console.error("Failed to fetch events:", err);
         } finally {
@@ -381,30 +424,102 @@ function AdminDashboard() {
         }
     };
 
-    const handleCheckInSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!ticketCode.trim()) return;
+    const submitGateTicket = async (code: string) => {
+        const trimmed = code.trim();
+        if (!trimmed) return;
         setCheckinLoading(true);
         setCheckinResult(null);
 
         try {
-            const res = await bookingAPI.checkInTicket(ticketCode.trim());
-            setCheckinResult(res.data);
-            setRecentScans((prev) => [res.data, ...prev].slice(0, 5));
+            const res = await checkinAPI.scan({
+                qr_data: trimmed,
+                location: "Admin Gate Terminal",
+                device_info: "Host Console",
+            });
+            const data = res.data?.data ?? res.data;
+            const [firstName = "", ...restName] = (data.attendee_name || "").split(" ");
+            const mapped: CheckinResult = {
+                valid: true,
+                message: `Admitted${data.certificate_code ? ` • Cert: ${data.certificate_code}` : ""}`,
+                ticket: {
+                    ticket_number: data.ticket_number,
+                    first_name: firstName,
+                    last_name: restName.join(" "),
+                    user_email: data.attendee_email || "",
+                    ticket_type_name: "Verified Pass",
+                },
+            };
+            setCheckinResult(mapped);
+            setRecentScans((prev) => [mapped, ...prev].slice(0, 5));
             setTicketCode("");
             if (selectedEventId) {
                 fetchEventBookings(selectedEventId);
             }
         } catch (err: any) {
+            const status = err.response?.status;
+            const errData = err.response?.data;
             const failObj: CheckinResult = {
                 valid: false,
-                message: err.response?.data?.message || "Invalid ticket code",
-                ticket: err.response?.data?.ticket,
+                already_checked_in: status === 409,
+                message: errData?.message || errData?.error || "Invalid ticket code",
+                ticket: errData?.ticket,
             };
             setCheckinResult(failObj);
             setRecentScans((prev) => [failObj, ...prev].slice(0, 5));
         } finally {
             setCheckinLoading(false);
+        }
+    };
+
+    const handleCheckInSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        await submitGateTicket(ticketCode);
+    };
+
+    const startGateCamera = async () => {
+        setCameraMsg("");
+        if (!navigator.mediaDevices?.getUserMedia) {
+            setCameraMsg("Camera API unavailable in this browser. Enter Ticket ID manually below.");
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" },
+            });
+            gateStreamRef.current = stream;
+            setCameraActive(true);
+            setTimeout(() => {
+                if (gateVideoRef.current) {
+                    gateVideoRef.current.srcObject = stream;
+                    gateVideoRef.current.play().catch(() => {});
+                }
+            }, 50);
+
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            const scanFrame = async () => {
+                if (!gateStreamRef.current || !gateVideoRef.current || !ctx) return;
+                const video = gateVideoRef.current;
+                if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imgData.data, imgData.width, imgData.height, {
+                        inversionAttempts: "dontInvert",
+                    });
+                    if (code?.data) {
+                        stopGateCamera();
+                        setTicketCode(code.data);
+                        await submitGateTicket(code.data);
+                        return;
+                    }
+                }
+                if (gateStreamRef.current) requestAnimationFrame(scanFrame);
+            };
+            requestAnimationFrame(scanFrame);
+        } catch {
+            setCameraMsg("Camera permission denied or no camera found. Use manual Ticket ID below.");
         }
     };
 
@@ -507,6 +622,8 @@ function AdminDashboard() {
         { id: "checkin", label: "Gate Check-In", code: "03" },
         { id: "team", label: "Team & RBAC", code: "04" },
         { id: "settings", label: "Node Settings", code: "05" },
+        { id: "ai-copilot", label: "AI Event Copilot", code: "06" },
+        { id: "live-pulse", label: "Live Pulse & Booths", code: "07" },
     ] as const;
 
     const filteredBookings = eventBookings.filter((b) => {
@@ -1114,13 +1231,36 @@ function AdminDashboard() {
                                         attendee.
                                     </p>
 
+                                    <div className="mb-4 flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={cameraActive ? stopGateCamera : startGateCamera}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                                cameraActive
+                                                    ? "bg-rose-600 text-white"
+                                                    : "bg-amber-400 text-stone-900 hover:bg-amber-300"
+                                            }`}
+                                        >
+                                            {cameraActive ? "Stop Camera" : "📷 Start Camera QR Scanner"}
+                                        </button>
+                                    </div>
+
+                                    {cameraActive && (
+                                        <div className="mb-4 rounded-xl overflow-hidden border border-[#2d6a4f] bg-black p-2">
+                                            <video ref={gateVideoRef} className="w-full rounded-lg" muted playsInline />
+                                        </div>
+                                    )}
+                                    {cameraMsg && (
+                                        <p className="mb-3 text-xs text-amber-300">{cameraMsg}</p>
+                                    )}
+
                                     <form
                                         onSubmit={handleCheckInSubmit}
                                         className="space-y-3"
                                     >
                                         <input
                                             type="text"
-                                            placeholder="EVT-1A2B3C4D or EVERATO|..."
+                                            placeholder="Manual Ticket # (EVT-...) or QR Payload"
                                             className="bg-[#0e261c] px-4 py-3 border border-[#2d6a4f] rounded-xl focus:outline-none focus:border-amber-400 w-full font-mono text-white placeholder-[#6f8c7d] text-sm"
                                             value={ticketCode}
                                             onChange={(e) =>
@@ -1631,6 +1771,204 @@ function AdminDashboard() {
                                         </span>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === "ai-copilot" && (
+                        <div className="space-y-6">
+                            <div className="card">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                    <div>
+                                        <span className="inline-block bg-indigo-100 text-indigo-800 text-xs font-semibold px-2.5 py-0.5 rounded-full mb-1">
+                                            LangChain + Gemini Flash
+                                        </span>
+                                        <h2 className="font-display font-bold text-stone-900 text-xl">
+                                            AI Event Copilot (One-Prompt Event Builder & Ops)
+                                        </h2>
+                                    </div>
+                                    <Link
+                                        to="/ai-copilot"
+                                        className="text-xs font-semibold text-indigo-700 hover:underline"
+                                    >
+                                        Open Fullscreen Copilot →
+                                    </Link>
+                                </div>
+                                <form
+                                    onSubmit={async (e) => {
+                                        e.preventDefault();
+                                        if (!aiPrompt.trim()) return;
+                                        setAiLoading(true);
+                                        setAiReply("");
+                                        setAiToolCalls([]);
+                                        try {
+                                            const adminToken =
+                                                getCookie("everato_admin_token") ||
+                                                localStorage.getItem("everato_admin_token") ||
+                                                "";
+                                            const res = await fetch("http://localhost:8001/ai/copilot", {
+                                                method: "POST",
+                                                headers: {
+                                                    "Content-Type": "application/json",
+                                                    ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+                                                },
+                                                body: JSON.stringify({
+                                                    prompt: aiPrompt,
+                                                    admin_id: currentAdmin?.id || "",
+                                                }),
+                                            });
+                                            const json = await res.json();
+                                            setAiReply(json.data?.reply || json.detail || "Completed.");
+                                            setAiToolCalls(json.data?.tool_calls || []);
+                                            fetchDashboardData();
+                                        } catch (err) {
+                                            setAiReply(err instanceof Error ? err.message : "AI service error");
+                                        } finally {
+                                            setAiLoading(false);
+                                        }
+                                    }}
+                                    className="space-y-3"
+                                >
+                                    <textarea
+                                        rows={3}
+                                        value={aiPrompt}
+                                        onChange={(e) => setAiPrompt(e.target.value)}
+                                        placeholder="e.g. Create a 2-day National AI Hackathon for 200 students in Bengaluru with Free Student and ₹499 Pro tickets"
+                                        className="w-full rounded-xl border border-stone-300 p-3 text-sm"
+                                    />
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setAiPrompt(
+                                                    "Create a 2-day AI & Robotics Summit 2026 for 250 attendees in Bengaluru with Free Student (150) and Pro Pass 499 (100) tickets"
+                                                )
+                                            }
+                                            className="text-xs bg-stone-100 hover:bg-stone-200 px-3 py-1.5 rounded-lg text-stone-700"
+                                        >
+                                            Fill Sample Event Prompt
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={aiLoading || !aiPrompt.trim()}
+                                            className="bg-[#1b4332] hover:bg-[#143326] text-white px-5 py-2 rounded-xl text-sm font-semibold disabled:opacity-50"
+                                        >
+                                            {aiLoading ? "Gemini Thinking & Calling API..." : "Run AI Copilot"}
+                                        </button>
+                                    </div>
+                                </form>
+                                {aiReply && (
+                                    <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-stone-800 whitespace-pre-wrap">
+                                        {aiReply}
+                                    </div>
+                                )}
+                                {aiToolCalls.length > 0 && (
+                                    <div className="mt-4 space-y-2">
+                                        <p className="text-xs font-semibold text-stone-600">
+                                            Tools Executed ({aiToolCalls.length}):
+                                        </p>
+                                        {aiToolCalls.map((tc, i) => (
+                                            <div key={i} className="rounded-lg bg-stone-900 text-stone-100 p-3 text-xs font-mono overflow-auto max-h-40">
+                                                <div className="text-amber-300">{tc.tool}({JSON.stringify(tc.args)})</div>
+                                                <div className="mt-1 opacity-80">{tc.output}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === "live-pulse" && (
+                        <div className="space-y-6">
+                            <div className="card space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <h2 className="font-display font-bold text-stone-900 text-xl">
+                                            Live Pulse, Gamified Booths & Certificate Verifier
+                                        </h2>
+                                        <p className="text-xs text-stone-500">
+                                            Launch real-time seat locking, dynamic surge pricing, live Q&amp;A, and booth passports for any event.
+                                        </p>
+                                    </div>
+                                    <Link
+                                        to="/verify"
+                                        className="rounded-xl bg-stone-900 text-white px-4 py-2 text-xs font-semibold"
+                                    >
+                                        Open Certificate Verifier →
+                                    </Link>
+                                </div>
+
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <select
+                                        value={pulseEventId}
+                                        onChange={(e) => setPulseEventId(e.target.value)}
+                                        className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                                    >
+                                        <option value="">Select an event...</option>
+                                        {allEventsList.map((ev) => (
+                                            <option key={ev.id} value={ev.id}>
+                                                {ev.title} ({ev.slug})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {pulseEventId && (
+                                        <Link
+                                            to={`/events/${allEventsList.find((e) => e.id === pulseEventId)?.slug || ""}/live`}
+                                            className="inline-flex items-center justify-center rounded-xl bg-emerald-700 text-white px-4 py-2 text-sm font-semibold"
+                                        >
+                                            Open Live Pulse Command Center →
+                                        </Link>
+                                    )}
+                                </div>
+
+                                {pulseEventId && (
+                                    <form
+                                        onSubmit={async (e) => {
+                                            e.preventDefault();
+                                            if (!boothName.trim()) return;
+                                            try {
+                                                const res = await pulseAPI.createBooth(
+                                                    pulseEventId,
+                                                    boothName.trim(),
+                                                    "Sponsor / Activity Booth",
+                                                    boothPoints
+                                                );
+                                                setBoothMsg(
+                                                    `Created booth "${boothName}"! QR Token: ${res.data?.data?.qr_token}`
+                                                );
+                                                setBoothName("");
+                                            } catch {
+                                                setBoothMsg("Failed to create booth.");
+                                            }
+                                        }}
+                                        className="flex flex-wrap gap-2 pt-2 border-t border-stone-200"
+                                    >
+                                        <input
+                                            value={boothName}
+                                            onChange={(e) => setBoothName(e.target.value)}
+                                            placeholder="New Booth Name (e.g. AI Robotics Stall)"
+                                            className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                                        />
+                                        <input
+                                            type="number"
+                                            value={boothPoints}
+                                            onChange={(e) => setBoothPoints(Number(e.target.value))}
+                                            className="w-24 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                                        />
+                                        <button
+                                            type="submit"
+                                            className="rounded-xl bg-[#1b4332] text-white px-4 py-2 text-sm font-semibold"
+                                        >
+                                            Create Booth
+                                        </button>
+                                    </form>
+                                )}
+                                {boothMsg && (
+                                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs font-mono text-emerald-900">
+                                        {boothMsg}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}

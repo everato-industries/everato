@@ -88,7 +88,7 @@ func NewAuthHandler(cfg *config.Config) *AuthHandler {
 func (h *AuthHandler) RegisterRoutes(router *mux.Router) {
 	auth_router := router.PathPrefix(h.BasePath).Subrouter()
 
-	auth_router.HandleFunc("/register", h.Register).Methods(http.MethodPost)              // Register a new user
+	auth_router.HandleFunc("/register", h.Register).Methods(http.MethodPost)       // Register a new user
 	auth_router.HandleFunc("/login", h.Login).Methods(http.MethodPost)             // Login an existing user (returning the jwt token)
 	auth_router.HandleFunc("/verify-email", h.VerifyEmail).Methods(http.MethodGet) // Verify the user's email address
 	auth_router.HandleFunc("/refresh", h.Refresh).Methods(http.MethodPost)         // Refresh the JWT token @TODO
@@ -110,10 +110,10 @@ func (h *AuthHandler) RegisterRoutes(router *mux.Router) {
 //   - nil if the admin user exists or was successfully created
 //   - An error if user creation fails (validation, hashing, or database errors)
 func (h *AuthHandler) EnsureSubAdminExists() error {
-	email := "piush@yoyo.com"
-	password := "yoyopanukhor"
+	email := "mail@piush.in"
+	password := "123456789"
 	firstName := "Piush"
-	lastName := "Sexy"
+	lastName := "Bose"
 
 	// Check if the user already exists in the database
 	// If the user exists and has a valid ID, no action needed
@@ -296,4 +296,3 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 // 	// 5. Invalidate used token
 // 	// 6. Notify user of successful password change
 // }
-

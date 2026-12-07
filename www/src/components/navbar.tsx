@@ -23,8 +23,12 @@ export default function Navbar() {
     const navLinks = [
         { href: "/", label: "Discover" },
         { href: "/events", label: "All Events" },
+        { href: "/verify", label: "Verify Cert" },
         ...(userLoggedIn
-            ? [{ href: "/dashboard", label: "My Passes" }]
+            ? [
+                  { href: "/dashboard", label: "My Passes" },
+                  { href: "/my-tickets", label: "My Tickets" },
+              ]
             : []),
     ];
 

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import jsQR from "jsqr";
 import {
     type AttendanceStats,
     checkinAPI,
     type Event,
     type EventAttendee,
     eventAPI,
+    rotatingTicketAPI,
 } from "../lib/api";
 
 export default function CheckinSection() {
@@ -29,8 +31,35 @@ export default function CheckinSection() {
         title: string;
         message: string;
         ticketNumber?: string;
+        attendeeName?: string;
+        attendeeEmail?: string;
+        certificateCode?: string;
+        stakeRefunded?: boolean;
         checkedInAt?: string;
     } | null>(null);
+
+    // Camera QR Scanner state
+    const [cameraActive, setCameraActive] = useState(false);
+    const [cameraError, setCameraError] = useState<string | null>(null);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const streamRef = useRef<MediaStream | null>(null);
+
+    // Offline Edge Check-in state
+    const [offlineMode, setOfflineMode] = useState(false);
+    const [offlineManifestCount, setOfflineManifestCount] = useState(0);
+    const [offlineQueueCount, setOfflineQueueCount] = useState(0);
+
+    const stopCamera = useCallback(() => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => t.stop());
+            streamRef.current = null;
+        }
+        setCameraActive(false);
+    }, []);
+
+    useEffect(() => {
+        return () => stopCamera();
+    }, [stopCamera]);
 
     // Load events on mount
     useEffect(() => {
@@ -85,11 +114,31 @@ export default function CheckinSection() {
         }
     }, [selectedEventId, refreshEventData]);
 
-    // Handle Scan / Submit QR
-    const handleCheckinSubmit = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        const trimmed = qrInput.trim();
+    // Handle Scan / Submit QR (or manual Ticket ID / Ticket Number)
+    const submitScanValue = async (rawValue: string) => {
+        const trimmed = rawValue.trim();
         if (!trimmed) return;
+
+        if (offlineMode) {
+            const queueRaw = localStorage.getItem("everato_offline_scans") || "[]";
+            const queue = JSON.parse(queueRaw);
+            queue.push({
+                qr_data: trimmed,
+                location: location.trim() || "Gate",
+                device_info: deviceInfo.trim() || "Offline Scanner",
+                scanned_at: new Date().toISOString(),
+            });
+            localStorage.setItem("everato_offline_scans", JSON.stringify(queue));
+            setOfflineQueueCount(queue.length);
+            setScanResult({
+                type: "success",
+                title: "Saved Locally (Offline Mode)",
+                message: "Scan queued in browser storage. Click 'Sync Offline Scans' when back online.",
+                ticketNumber: trimmed.slice(0, 24),
+            });
+            setQrInput("");
+            return;
+        }
 
         try {
             setScanning(true);
@@ -107,19 +156,20 @@ export default function CheckinSection() {
                 title: "Check-in Successful! 🎉",
                 message: `Ticket verified and attendee admitted.`,
                 ticketNumber: data.ticket_number,
+                attendeeName: data.attendee_name,
+                attendeeEmail: data.attendee_email,
+                certificateCode: data.certificate_code,
+                stakeRefunded: data.stake_refunded,
                 checkedInAt: data.checked_in_at,
             });
 
-            // Clear input for next scan
             setQrInput("");
-            // Refresh stats and attendee list
             refreshEventData(selectedEventId);
         } catch (err: any) {
             const errData = err.response?.data;
             const status = err.response?.status;
 
             if (status === 409) {
-                // Already checked in
                 setScanResult({
                     type: "warning",
                     title: "Ticket Already Checked In ⚠️",
@@ -128,17 +178,16 @@ export default function CheckinSection() {
                     checkedInAt: errData?.checked_in_at,
                 });
             } else if (status === 422 || status === 400) {
-                // Invalid signature / QR
                 setScanResult({
                     type: "error",
                     title: "Invalid or Tampered Ticket ❌",
-                    message: errData?.message ?? "QR code signature verification failed.",
+                    message: errData?.message ?? errData?.error ?? "QR/Ticket verification failed.",
                 });
             } else if (status === 404) {
                 setScanResult({
                     type: "error",
                     title: "Ticket Not Found ❌",
-                    message: "No ticket record found matching this QR code.",
+                    message: "No ticket record found matching this QR code or Ticket ID.",
                 });
             } else {
                 setScanResult({
@@ -149,6 +198,89 @@ export default function CheckinSection() {
             }
         } finally {
             setScanning(false);
+        }
+    };
+
+    const handleCheckinSubmit = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        await submitScanValue(qrInput);
+    };
+
+    const startCamera = async () => {
+        setCameraError(null);
+        if (!navigator.mediaDevices?.getUserMedia) {
+            setCameraError("Camera API unavailable in this browser context. Use manual Ticket ID / QR input below.");
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" },
+            });
+            streamRef.current = stream;
+            setCameraActive(true);
+            setTimeout(() => {
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    videoRef.current.play().catch(() => {});
+                }
+            }, 50);
+
+            const canvas = document.createElement("canvas");
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            const tick = async () => {
+                if (!streamRef.current || !videoRef.current || !ctx) return;
+                const video = videoRef.current;
+                if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imgData.data, imgData.width, imgData.height, {
+                        inversionAttempts: "dontInvert",
+                    });
+                    if (code?.data) {
+                        stopCamera();
+                        setQrInput(code.data);
+                        await submitScanValue(code.data);
+                        return;
+                    }
+                }
+                if (streamRef.current) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        } catch {
+            setCameraError("Could not access camera (permission denied or no camera attached). Use manual Ticket ID / QR input below.");
+        }
+    };
+
+    const handleDownloadManifest = async () => {
+        if (!selectedEventId) return;
+        try {
+            const res = await rotatingTicketAPI.getOfflineManifest(selectedEventId);
+            const data = res.data?.data;
+            localStorage.setItem(`everato_manifest_${selectedEventId}`, JSON.stringify(data));
+            setOfflineManifestCount(data?.total ?? 0);
+        } catch {
+            setCameraError("Failed to download offline manifest.");
+        }
+    };
+
+    const handleSyncOffline = async () => {
+        const queueRaw = localStorage.getItem("everato_offline_scans") || "[]";
+        const scans = JSON.parse(queueRaw);
+        if (!scans.length) return;
+        try {
+            const res = await rotatingTicketAPI.syncOfflineCheckins(scans);
+            localStorage.removeItem("everato_offline_scans");
+            setOfflineQueueCount(0);
+            setScanResult({
+                type: "success",
+                title: "Offline Scans Synced",
+                message: res.data?.message || `Synced ${scans.length} scans.`,
+            });
+            refreshEventData(selectedEventId);
+        } catch {
+            setCameraError("Failed to sync offline scans.");
         }
     };
 
@@ -268,10 +400,65 @@ export default function CheckinSection() {
                             Scan with a barcode/QR reader device or paste the signed QR data string.
                         </p>
                     </div>
-                    <span className="text-xs bg-black text-white px-2.5 py-1 rounded-full font-mono">
-                        HMAC SHA-256 Verified
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={cameraActive ? stopCamera : startCamera}
+                            className={`text-xs px-3 py-1.5 rounded-full font-semibold transition ${
+                                cameraActive
+                                    ? "bg-red-600 text-white"
+                                    : "bg-[#1b4332] text-white hover:bg-[#143326]"
+                            }`}
+                        >
+                            {cameraActive ? "Stop Camera" : "📷 Start Camera QR Scanner"}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleDownloadManifest}
+                            className="text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-3 py-1.5 rounded-full font-medium"
+                        >
+                            ⬇ Offline Manifest ({offlineManifestCount})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setOfflineMode((v) => !v)}
+                            className={`text-xs px-3 py-1.5 rounded-full font-medium ${
+                                offlineMode
+                                    ? "bg-amber-500 text-white"
+                                    : "bg-stone-100 text-stone-700"
+                            }`}
+                        >
+                            {offlineMode ? "Offline Mode: ON" : "Offline Mode: OFF"}
+                        </button>
+                        {offlineQueueCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleSyncOffline}
+                                className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-full font-semibold"
+                            >
+                                ↻ Sync Offline Scans ({offlineQueueCount})
+                            </button>
+                        )}
+                        <span className="text-xs bg-black text-white px-2.5 py-1 rounded-full font-mono">
+                            HMAC SHA-256 Verified
+                        </span>
+                    </div>
                 </div>
+
+                {cameraActive && (
+                    <div className="rounded-xl overflow-hidden border border-stone-200 bg-black flex flex-col items-center p-3">
+                        <video ref={videoRef} className="w-full max-w-md rounded-lg" muted playsInline />
+                        <p className="text-xs text-stone-300 mt-2">
+                            Point camera at attendee QR code (static or 30s rotating TOTP QR)
+                        </p>
+                    </div>
+                )}
+
+                {cameraError && (
+                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                        {cameraError}
+                    </div>
+                )}
 
                 {/* Scan Result Alert */}
                 {scanResult && (
@@ -287,6 +474,14 @@ export default function CheckinSection() {
                         <div>
                             <h4 className="font-bold text-base">{scanResult.title}</h4>
                             <p className="text-sm mt-1">{scanResult.message}</p>
+                            {scanResult.attendeeName && (
+                                <p className="text-sm font-semibold mt-1">
+                                    Attendee: {scanResult.attendeeName}{" "}
+                                    {scanResult.attendeeEmail && (
+                                        <span className="font-normal opacity-80">({scanResult.attendeeEmail})</span>
+                                    )}
+                                </p>
+                            )}
                             {scanResult.ticketNumber && (
                                 <p className="text-xs font-mono mt-1 font-semibold">
                                     Ticket #{scanResult.ticketNumber}
@@ -295,6 +490,16 @@ export default function CheckinSection() {
                                             (Admitted at {new Date(scanResult.checkedInAt).toLocaleTimeString("en-IN")})
                                         </span>
                                     )}
+                                </p>
+                            )}
+                            {scanResult.certificateCode && (
+                                <p className="text-xs font-mono mt-1 text-emerald-800">
+                                    Verifiable Certificate Auto-Issued: {scanResult.certificateCode}
+                                </p>
+                            )}
+                            {scanResult.stakeRefunded && (
+                                <p className="text-xs font-semibold mt-1 text-emerald-800">
+                                    ✓ Stake-to-RSVP Escrow Auto-Refunded!
                                 </p>
                             )}
                         </div>
@@ -311,7 +516,7 @@ export default function CheckinSection() {
                 <form onSubmit={handleCheckinSubmit} className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                            QR Payload / Scan Data <span className="text-red-500">*</span>
+                            Manual Ticket ID / Ticket # (e.g. EVT-...) or QR Payload <span className="text-red-500">*</span>
                         </label>
                         <div className="relative">
                             <input

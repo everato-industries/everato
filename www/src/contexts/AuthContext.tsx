@@ -101,8 +101,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(true);
         try {
             await api.post("/auth/register", {
-                firstName: data.firstName,
-                lastName: data.lastName,
+                first_name: data.firstName,
+                last_name: data.lastName,
                 email: data.email,
                 password: data.password,
             });

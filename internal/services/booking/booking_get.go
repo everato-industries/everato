@@ -22,7 +22,7 @@ import (
 //   - wr: Custom HTTP writer for response handling
 //   - repo: Database repository for booking operations
 //   - conn: Database connection for transaction management
-func GetUserBookings(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetUserBookings(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -93,7 +93,7 @@ func GetUserBookings(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.C
 //   - wr: Custom HTTP writer for response handling
 //   - repo: Database repository for booking operations
 //   - conn: Database connection for transaction management
-func GetBookingDetails(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetBookingDetails(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

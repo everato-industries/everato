@@ -41,75 +41,86 @@ export default function VerifyCertificatePage() {
 
     return (
         <Layout>
-            <div className="mx-auto max-w-2xl px-4 py-12">
-                <h1 className="text-3xl font-bold text-gray-900">
-                    Verify Proof-of-Attendance Certificate
-                </h1>
-                <p className="mt-2 text-sm text-gray-600">
-                    Cryptographically signed with HMAC-SHA256 upon verified
-                    venue check-in.
-                </p>
-
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        verify(code);
-                    }}
-                    className="mt-6 flex gap-2"
-                >
-                    <input
-                        value={code}
-                        onChange={(e) => setCode(e.target.value)}
-                        placeholder="Enter certificate code (e.g. CERT-A1B2C3D4)"
-                        className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm"
-                    />
-                    <button
-                        type="submit"
-                        className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white"
-                    >
-                        Verify
-                    </button>
-                </form>
-
-                {error && (
-                    <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                        {error}
-                    </div>
-                )}
-
-                {valid !== null && cert && (
-                    <div
-                        className={`mt-6 rounded-xl border p-6 ${
-                            valid
-                                ? "border-emerald-300 bg-emerald-50"
-                                : "border-red-300 bg-red-50"
-                        }`}
-                    >
-                        <div className="text-sm font-bold uppercase tracking-wide text-emerald-800">
-                            {valid
-                                ? "✓ Cryptographically Verified Authentic"
-                                : "✗ Signature Verification Failed"}
+            <div className="bg-[#faf8f5] min-h-screen py-12">
+                <div className="mx-auto max-w-2xl px-4">
+                    <div className="card space-y-6">
+                        <div>
+                            <span className="font-mono text-[10px] uppercase tracking-widest text-[#1b4332] bg-emerald-900/10 px-2.5 py-1 rounded-full font-semibold">
+                                HMAC-SHA256 Proof of Attendance
+                            </span>
+                            <h1 className="mt-3 font-display text-3xl font-bold text-stone-900">
+                                Verify Attendance Certificate
+                            </h1>
+                            <p className="mt-1 text-sm text-stone-600">
+                                Certificates are cryptographically signed and auto-issued only when an attendee is verified at the event gate.
+                            </p>
                         </div>
-                        <div className="mt-4 space-y-2 text-sm text-gray-800">
-                            <div>
-                                <strong>Certificate Code:</strong> {cert.cert_code}
+
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                verify(code);
+                            }}
+                            className="flex flex-col sm:flex-row gap-2"
+                        >
+                            <input
+                                value={code}
+                                onChange={(e) => setCode(e.target.value)}
+                                placeholder="Enter certificate code (e.g. CERT-6F387497)"
+                                className="flex-1 rounded-xl border border-[#d6cfc4] bg-[#faf8f5] px-4 py-2.5 font-mono text-sm focus:border-[#1b4332] focus:outline-none"
+                            />
+                            <button
+                                type="submit"
+                                className="btn-primary px-6 py-2.5 text-sm"
+                            >
+                                Verify
+                            </button>
+                        </form>
+
+                        {error && (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+                                {error}
                             </div>
-                            <div>
-                                <strong>Attendee:</strong> {cert.attendee_name}
+                        )}
+
+                        {valid !== null && cert && (
+                            <div
+                                className={`rounded-2xl border p-6 ${
+                                    valid
+                                        ? "border-emerald-300 bg-emerald-50"
+                                        : "border-rose-300 bg-rose-50"
+                                }`}
+                            >
+                                <div className="font-mono text-xs font-bold uppercase tracking-wider text-[#1b4332]">
+                                    {valid
+                                        ? "✓ Cryptographically Verified Authentic"
+                                        : "✗ Signature Verification Failed"}
+                                </div>
+                                <div className="mt-4 space-y-2 text-sm text-stone-800">
+                                    <div>
+                                        <span className="text-stone-500">Certificate Code:</span>{" "}
+                                        <span className="font-mono font-bold">{cert.cert_code}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-stone-500">Attendee:</span>{" "}
+                                        <span className="font-semibold">{cert.attendee_name}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-stone-500">Event:</span>{" "}
+                                        <span className="font-semibold">{cert.event_title}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-stone-500">Issued At:</span>{" "}
+                                        {new Date(cert.issued_at).toLocaleString()}
+                                    </div>
+                                    <div className="pt-2 border-t border-emerald-200/70 break-all font-mono text-[11px] text-stone-600">
+                                        HMAC-SHA256: {cert.signature}
+                                    </div>
+                                </div>
                             </div>
-                            <div>
-                                <strong>Event:</strong> {cert.event_title}
-                            </div>
-                            <div>
-                                <strong>Issued At:</strong>{" "}
-                                {new Date(cert.issued_at).toLocaleString()}
-                            </div>
-                            <div className="break-all font-mono text-xs text-gray-600">
-                                <strong>HMAC-SHA256:</strong> {cert.signature}
-                            </div>
-                        </div>
+                        )}
                     </div>
-                )}
+                </div>
             </div>
         </Layout>
     );

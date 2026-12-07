@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"context"
 	"math/big"
 	"net/http"
 	"time"
@@ -57,7 +58,12 @@ func floatToNumeric(f float64) pgtype.Numeric {
 //   - repo: Database repository for booking operations
 //   - conn: Database connection for transaction management
 //   - cfg: Application configuration
-func CreateBooking(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+// DBBeginner abstracts Begin(ctx) so both *pgx.Conn and *pgxpool.Pool can be passed.
+type DBBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func CreateBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -194,6 +200,9 @@ func CreateBooking(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Con
 
 	// Check if user exceeds max tickets per user limit
 	maxTickets := int(event.MaxTicketsPerUser.Int32)
+	if !event.MaxTicketsPerUser.Valid || maxTickets <= 0 {
+		maxTickets = 10
+	}
 	if int(userBookingCount)+totalTicketsRequested > maxTickets {
 		wr.Status(http.StatusBadRequest).Json(
 			utils.M{

@@ -210,6 +210,20 @@ ORDER BY se.created_at DESC;
 
 -- ─── Offline Check-in Manifest ───────────────────────────────────────────────
 
+-- name: GetTicketAttendeeInfo :one
+SELECT
+    t.id AS ticket_id,
+    t.ticket_number,
+    b.event_id,
+    u.first_name,
+    u.last_name,
+    u.email
+FROM tickets t
+JOIN bookings b ON b.id = t.booking_id
+JOIN users u ON u.id = b.user_id
+WHERE t.id = $1 AND t.deleted_at IS NULL
+LIMIT 1;
+
 -- name: GetEventTicketsForOfflineManifest :many
 SELECT
     t.id AS ticket_id,

@@ -24,7 +24,7 @@ import (
 //   - wr: Custom HTTP writer for response handling
 //   - repo: Database repository for booking operations
 //   - conn: Database connection for transaction management
-func CancelBooking(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func CancelBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

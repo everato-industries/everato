@@ -25,7 +25,7 @@ func generateTicketSignature(ticketID string, eventID string) string {
 }
 
 // ConfirmBooking confirms a pending booking and generates individual tickets with QR codes.
-func ConfirmBooking(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func ConfirmBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

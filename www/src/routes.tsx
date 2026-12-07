@@ -54,7 +54,7 @@ export default function AppRoutes() {
             <Route
                 path="/create-event"
                 element={
-                    <ProtectedRoute>
+                    <ProtectedRoute allowAdmin>
                         <CreateEventPage />
                     </ProtectedRoute>
                 }
@@ -62,7 +62,7 @@ export default function AppRoutes() {
             <Route
                 path="/edit-event/:slug"
                 element={
-                    <ProtectedRoute>
+                    <ProtectedRoute allowAdmin>
                         <EditEventPage />
                     </ProtectedRoute>
                 }

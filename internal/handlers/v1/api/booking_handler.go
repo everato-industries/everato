@@ -8,6 +8,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -33,7 +34,8 @@ import (
 //   - GET /events/{eventId}/availability - Check ticket availability (GET)
 type BookingHandler struct {
 	Repo     *repository.Queries // Database repository for booking operations
-	Conn     *pgx.Conn           // Database connection for transactions
+	Conn     *pgx.Conn           // Database connection for middleware compatibility
+	Pool     *pgxpool.Pool       // Concurrency-safe connection pool
 	BasePath string              // Base URL path for booking endpoints
 	Cfg      *config.Config      // Application configuration
 }
@@ -50,23 +52,22 @@ func NewBookingHandler(cfg *config.Config) *BookingHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	// Establish connection to the PostgreSQL database
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to the postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to the postgres pool", "err", err.Error())
 		return &BookingHandler{
 			Repo: nil,
 		}
 	}
+	conn, _ := pgx.Connect(context.Background(), dbURL)
 
-	// Initialize repository with database connection
-	repo := repository.New(conn)
+	// Initialize repository with concurrency-safe pool
+	repo := repository.New(pool)
 	return &BookingHandler{
 		Repo:     repo,
 		Conn:     conn,
+		Pool:     pool,
 		BasePath: "/bookings",
 		Cfg:      cfg,
 	}
@@ -142,7 +143,7 @@ func (h *BookingHandler) CreateBooking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Delegate booking creation to the service layer
-	booking.CreateBooking(wr, h.Repo, h.Conn, h.Cfg)
+	booking.CreateBooking(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // GetUserBookings handles requests to retrieve all bookings for a specific user.
@@ -174,7 +175,7 @@ func (h *BookingHandler) GetUserBookings(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Delegate to the service layer
-	booking.GetUserBookings(wr, h.Repo, h.Conn)
+	booking.GetUserBookings(wr, h.Repo, h.Pool)
 }
 
 // GetBookingDetails handles requests to retrieve details for a specific booking.
@@ -207,7 +208,7 @@ func (h *BookingHandler) GetBookingDetails(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Delegate to the service layer
-	booking.GetBookingDetails(wr, h.Repo, h.Conn)
+	booking.GetBookingDetails(wr, h.Repo, h.Pool)
 }
 
 // CancelBooking handles requests to cancel a booking.
@@ -241,7 +242,7 @@ func (h *BookingHandler) CancelBooking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Delegate to the service layer
-	booking.CancelBooking(wr, h.Repo, h.Conn)
+	booking.CancelBooking(wr, h.Repo, h.Pool)
 }
 
 // CheckAvailability handles requests to check ticket availability for an event.
@@ -272,7 +273,7 @@ func (h *BookingHandler) CheckAvailability(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Delegate to the service layer
-	booking.CheckAvailability(wr, h.Repo, h.Conn)
+	booking.CheckAvailability(wr, h.Repo, h.Pool)
 }
 
 // ConfirmBooking confirms a booking and generates tickets with QR codes.
@@ -282,7 +283,7 @@ func (h *BookingHandler) ConfirmBooking(w http.ResponseWriter, r *http.Request) 
 		wr.Status(http.StatusBadGateway).Json(utils.M{"message": "BAD_GATEWAY, No database connection, Oops!"})
 		return
 	}
-	booking.ConfirmBooking(wr, h.Repo, h.Conn)
+	booking.ConfirmBooking(wr, h.Repo, h.Pool)
 }
 
 // GetMyTickets returns all active tickets for the authenticated user.
