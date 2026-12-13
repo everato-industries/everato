@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, Check, Download, RefreshCw, X } from "lucide-react";
 import jsQR from "jsqr";
 import {
     type AttendanceStats,
@@ -153,7 +154,7 @@ export default function CheckinSection() {
             const data = res.data.data ?? res.data;
             setScanResult({
                 type: "success",
-                title: "Check-in Successful! 🎉",
+                title: "Check-in Successful",
                 message: `Ticket verified and attendee admitted.`,
                 ticketNumber: data.ticket_number,
                 attendeeName: data.attendee_name,
@@ -172,7 +173,7 @@ export default function CheckinSection() {
             if (status === 409) {
                 setScanResult({
                     type: "warning",
-                    title: "Ticket Already Checked In ⚠️",
+                    title: "Ticket Already Checked In",
                     message: "This ticket has already been used for entry.",
                     ticketNumber: errData?.ticket_number,
                     checkedInAt: errData?.checked_in_at,
@@ -180,13 +181,13 @@ export default function CheckinSection() {
             } else if (status === 422 || status === 400) {
                 setScanResult({
                     type: "error",
-                    title: "Invalid or Tampered Ticket ❌",
+                    title: "Invalid or Tampered Ticket",
                     message: errData?.message ?? errData?.error ?? "QR/Ticket verification failed.",
                 });
             } else if (status === 404) {
                 setScanResult({
                     type: "error",
-                    title: "Ticket Not Found ❌",
+                    title: "Ticket Not Found",
                     message: "No ticket record found matching this QR code or Ticket ID.",
                 });
             } else {
@@ -393,7 +394,7 @@ export default function CheckinSection() {
                 <div className="flex items-center justify-between border-b border-gray-100 pb-4">
                     <div>
                         <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                            <span>📷</span>
+                            <Camera className="w-5 h-5 text-[#1b4332]" />
                             <span>QR Code Scanner Terminal</span>
                         </h3>
                         <p className="text-xs text-gray-500 mt-0.5">
@@ -410,14 +411,16 @@ export default function CheckinSection() {
                                     : "bg-[#1b4332] text-white hover:bg-[#143326]"
                             }`}
                         >
-                            {cameraActive ? "Stop Camera" : "📷 Start Camera QR Scanner"}
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>{cameraActive ? "Stop Camera" : "Start Camera QR Scanner"}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleDownloadManifest}
                             className="text-xs bg-stone-100 hover:bg-stone-200 text-stone-800 px-3 py-1.5 rounded-full font-medium"
                         >
-                            ⬇ Offline Manifest ({offlineManifestCount})
+                            <Download className="w-3.5 h-3.5 inline mr-1" />
+                            Offline Manifest ({offlineManifestCount})
                         </button>
                         <button
                             type="button"
@@ -436,7 +439,8 @@ export default function CheckinSection() {
                                 onClick={handleSyncOffline}
                                 className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-full font-semibold"
                             >
-                                ↻ Sync Offline Scans ({offlineQueueCount})
+                                <RefreshCw className="w-3.5 h-3.5 inline mr-1" />
+                                Sync Offline Scans ({offlineQueueCount})
                             </button>
                         )}
                         <span className="text-xs bg-black text-white px-2.5 py-1 rounded-full font-mono">
@@ -499,7 +503,8 @@ export default function CheckinSection() {
                             )}
                             {scanResult.stakeRefunded && (
                                 <p className="text-xs font-semibold mt-1 text-emerald-800">
-                                    ✓ Stake-to-RSVP Escrow Auto-Refunded!
+                                    <Check className="w-3.5 h-3.5 inline mr-1" />
+                                    Stake-to-RSVP Escrow Auto-Refunded
                                 </p>
                             )}
                         </div>
@@ -507,7 +512,7 @@ export default function CheckinSection() {
                             onClick={() => setScanResult(null)}
                             className="text-gray-400 hover:text-gray-700 p-1"
                         >
-                            ✕
+                            <X className="w-4 h-4" />
                         </button>
                     </div>
                 )}
@@ -578,7 +583,7 @@ export default function CheckinSection() {
                             </>
                         ) : (
                             <>
-                                <span>✓</span>
+                                <Check className="w-4 h-4" />
                                 <span>Admit & Validate Ticket</span>
                             </>
                         )}
@@ -692,7 +697,12 @@ export default function CheckinSection() {
                                                         : "bg-gray-100 text-gray-500"
                                                 }`}
                                             >
-                                                {att.is_checked_in ? "✓ Checked In" : "Pending"}
+                                                {att.is_checked_in ? (
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <Check className="w-3 h-3" />
+                                                        <span>Checked In</span>
+                                                    </span>
+                                                ) : "Pending"}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-xs text-gray-500">

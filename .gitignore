@@ -4,3 +4,7 @@ bin/
 logs/
 **/pgdata
 **/*_templ.go
+
+**/*/node_modules/
+**/*/__pycache__
+**/*/.venv

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -37,6 +38,7 @@ import (
 type AdminHandler struct {
 	Repo     *repository.Queries // Database repository for admin operations
 	Conn     *pgx.Conn           // Database connection
+	Pool     *pgxpool.Pool       // Concurrency-safe connection pool
 	Cfg      *config.Config      // Application configuration
 	BasePath string              // Base URL path for admin endpoints
 }
@@ -49,13 +51,10 @@ func NewAdminHandler(cfg *config.Config) *AdminHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	// Establish connection to the PostgreSQL database using connection string from environment
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to the postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to the postgres pool", "err", err.Error())
 		return &AdminHandler{
 			Repo:     nil,
 			Conn:     nil,
@@ -63,12 +62,13 @@ func NewAdminHandler(cfg *config.Config) *AdminHandler {
 			Cfg:      cfg,
 		}
 	}
-
-	repo := repository.New(conn)
+	conn, _ := pgx.Connect(context.Background(), dbURL)
+	repo := repository.New(pool)
 
 	return &AdminHandler{
 		Repo:     repo,
 		Conn:     conn,
+		Pool:     pool,
 		Cfg:      cfg,
 		BasePath: "/admin",
 	}
@@ -127,12 +127,12 @@ func (h *AdminHandler) Login(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.Login(wr, h.Repo, h.Conn, h.Cfg)
+	admin.Login(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the creation of a new admin account
@@ -140,12 +140,12 @@ func (h *AdminHandler) CreateAdmin(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.CreateAdmin(wr, h.Repo, h.Conn, h.Cfg)
+	admin.CreateAdmin(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the update of an existing admin account
@@ -153,12 +153,12 @@ func (h *AdminHandler) UpdateAdmin(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.UpdateAdmin(wr, h.Repo, h.Conn, h.Cfg)
+	admin.UpdateAdmin(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles sending a verification email to an admin account
@@ -166,12 +166,12 @@ func (h *AdminHandler) SendVerificationEmail(w http.ResponseWriter, r *http.Requ
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.SendVerificationEmail(wr, h.Repo, h.Conn, h.Cfg)
+	admin.SendVerificationEmail(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the deletion of an admin account
@@ -179,12 +179,12 @@ func (h *AdminHandler) DeleteAdmin(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.DeleteAdmin(wr, h.Repo, h.Conn, h.Cfg)
+	admin.DeleteAdmin(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the retrieval of all admin accounts
@@ -192,12 +192,12 @@ func (h *AdminHandler) GetAllAdmins(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.GetAllAdmins(wr, h.Repo, h.Conn, h.Cfg)
+	admin.GetAllAdmins(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the retrieval of a single admin account by ID
@@ -205,12 +205,12 @@ func (h *AdminHandler) GetAdminByID(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.GetAdminByID(wr, h.Repo, h.Conn, h.Cfg)
+	admin.GetAdminByID(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles the retrieval of a single admin account by username
@@ -218,12 +218,12 @@ func (h *AdminHandler) GetAdminByUserName(w http.ResponseWriter, r *http.Request
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.GetAdminByUserName(wr, h.Repo, h.Conn, h.Cfg)
+	admin.GetAdminByUserName(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 // This handles searching for admin accounts by a query string
@@ -231,19 +231,19 @@ func (h *AdminHandler) SearchAdminByQeury(w http.ResponseWriter, r *http.Request
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		return
 	}
 
-	admin.SearchAdminByQuery(wr, h.Repo, h.Conn, h.Cfg)
+	admin.SearchAdminByQuery(wr, h.Repo, h.Pool, h.Cfg)
 }
 
 func (h *AdminHandler) GetAllPermissions(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		wr.Status(http.StatusInternalServerError).Json(
 			utils.M{
@@ -254,14 +254,14 @@ func (h *AdminHandler) GetAllPermissions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	admin.GetAllPermissions(wr, h.Repo, h.Conn)
+	admin.GetAllPermissions(wr, h.Repo, h.Pool)
 }
 
 func (h *AdminHandler) GetAllRoles(w http.ResponseWriter, r *http.Request) {
 	wr := utils.NewHttpWriter(w, r)
 
 	// If either of the repo or the conn is nil that means that there is some error
-	if h.Repo == nil || h.Conn == nil {
+	if h.Repo == nil || h.Pool == nil {
 		pkg.NewLogger().StdoutLogger.Error("Database repository or connection is not initialized")
 		wr.Status(http.StatusInternalServerError).Json(
 			utils.M{
@@ -272,5 +272,5 @@ func (h *AdminHandler) GetAllRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	admin.GetAllRoles(wr, h.Repo, h.Conn)
+	admin.GetAllRoles(wr, h.Repo, h.Pool)
 }

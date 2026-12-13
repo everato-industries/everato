@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "react-qr-code";
+import { ArrowLeft, Check, Clock } from "lucide-react";
 import axios from "axios";
 import Layout from "../components/layout";
 import { bookingAPI, eventAPI } from "../lib/api";
@@ -51,6 +52,7 @@ export default function CheckoutPage() {
     const [confirmedData, setConfirmedData] = useState<{
         bookingId: string;
         tickets: GeneratedTicket[];
+        pendingVenueVerification?: boolean;
     } | null>(null);
 
     const loggedIn = isUserAuthenticated();
@@ -107,6 +109,15 @@ export default function CheckoutPage() {
                 throw new Error("Booking was created without an ID");
             }
 
+            if (paymentMethod === "upi") {
+                setConfirmedData({
+                    bookingId,
+                    tickets: [],
+                    pendingVenueVerification: true,
+                });
+                return;
+            }
+
             const confirmRes = await bookingAPI.confirmBooking(bookingId);
             const tickets: GeneratedTicket[] =
                 confirmRes.data?.data?.tickets || [];
@@ -155,18 +166,40 @@ export default function CheckoutPage() {
             <Layout>
                 <div className="mx-auto px-4 sm:px-6 lg:px-8 py-12 max-w-4xl">
                     <div className="mb-8 text-center">
-                        <div className="flex justify-center items-center bg-emerald-100 mx-auto mb-4 rounded-full w-16 h-16 text-emerald-600 text-3xl">
-                            ✓
+                        <div className={`flex justify-center items-center mx-auto mb-4 rounded-full w-16 h-16 text-3xl ${
+                            confirmedData.pendingVenueVerification
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-emerald-100 text-emerald-600"
+                        }`}>
+                            {confirmedData.pendingVenueVerification ? <Clock className="w-8 h-8" /> : <Check className="w-8 h-8" />}
                         </div>
                         <h1 className="mb-2 font-bold text-stone-900 text-3xl">
-                            Booking Confirmed!
+                            {confirmedData.pendingVenueVerification
+                                ? "Reservation Pending Verification"
+                                : "Booking Confirmed!"}
                         </h1>
                         <p className="text-stone-600">
-                            Your tickets for{" "}
-                            <span className="font-semibold text-stone-900">
-                                {eventTitle}
-                            </span>{" "}
-                            are ready. Present the QR code at check-in.
+                            {confirmedData.pendingVenueVerification ? (
+                                <>
+                                    Your registration for{" "}
+                                    <span className="font-semibold text-stone-900">
+                                        {eventTitle}
+                                    </span>{" "}
+                                    is reserved (Ref:{" "}
+                                    <span className="font-mono font-semibold text-stone-900">
+                                        {confirmedData.bookingId.slice(0, 8)}
+                                    </span>
+                                    ). Settle payment at the event desk so an organizer can verify and issue your QR pass.
+                                </>
+                            ) : (
+                                <>
+                                    Your tickets for{" "}
+                                    <span className="font-semibold text-stone-900">
+                                        {eventTitle}
+                                    </span>{" "}
+                                    are ready. Present the QR code at check-in.
+                                </>
+                            )}
                         </p>
                     </div>
 
@@ -217,9 +250,10 @@ export default function CheckoutPage() {
                 <div className="mb-8">
                     <Link
                         to="/events"
-                        className="font-medium text-emerald-800 hover:text-emerald-900 text-sm"
+                        className="inline-flex items-center gap-1.5 font-medium text-emerald-800 hover:text-emerald-900 text-sm"
                     >
-                        ← Back to Events
+                        <ArrowLeft className="w-4 h-4" />
+                        <span>Back to Events</span>
                     </Link>
                     <h1 className="mt-2 font-bold text-stone-900 text-3xl">
                         Checkout
@@ -356,7 +390,7 @@ export default function CheckoutPage() {
                                                     Pay at Venue / Manual Reference
                                                 </div>
                                                 <div className="text-stone-500 text-xs">
-                                                    Reserve your seat now and settle
+                                                    Reserve your registration now and settle
                                                     at the event desk.
                                                 </div>
                                             </div>

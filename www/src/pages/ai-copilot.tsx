@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Layout from "../components/layout";
+import MarkdownText from "../components/markdown-text";
 import { aiCopilotAPI } from "../lib/api";
 
 interface ToolCallLog {
@@ -14,6 +15,7 @@ export default function AICopilotPage() {
         "generate"
     );
     const [loading, setLoading] = useState(false);
+    const [statusText, setStatusText] = useState("");
     const [reply, setReply] = useState("");
     const [toolCalls, setToolCalls] = useState<ToolCallLog[]>([]);
     const [error, setError] = useState("");
@@ -28,28 +30,26 @@ export default function AICopilotPage() {
         e.preventDefault();
         if (!prompt.trim()) return;
         setLoading(true);
+        setStatusText("Connecting to AI Copilot...");
         setError("");
         setReply("");
         setToolCalls([]);
 
         try {
-            let res;
-            if (mode === "generate") {
-                res = await aiCopilotAPI.generateEvent(prompt);
-            } else if (mode === "analytics") {
-                res = await aiCopilotAPI.analyticsAsk(prompt);
-            } else {
-                res = await aiCopilotAPI.copilot(prompt);
-            }
-            const data = res.data?.data;
-            setReply(data?.reply || "Done.");
-            setToolCalls(data?.tool_calls || []);
+            await aiCopilotAPI.stream(mode, prompt, {
+                onStatus: (msg) => setStatusText(msg),
+                onToolCall: (tc) => setToolCalls((prev) => [...prev, tc]),
+                onToken: (text) => setReply((prev) => prev + text),
+                onError: (errMsg) => setError(errMsg),
+                onDone: () => setStatusText(""),
+            });
         } catch (err: unknown) {
             const msg =
                 err instanceof Error ? err.message : "Failed to reach AI service";
             setError(msg);
         } finally {
             setLoading(false);
+            setStatusText("");
         }
     };
 
@@ -59,13 +59,13 @@ export default function AICopilotPage() {
                 <div className="mx-auto px-4 max-w-5xl">
                     <div className="mb-8">
                         <span className="inline-flex items-center bg-emerald-900/10 px-3 py-1 rounded-full font-mono font-semibold text-[#1b4332] text-xs uppercase tracking-wider">
-                            LangChain + Gemini Flash Agent
+                            LangChain + Gemini Flash Agent (Streaming)
                         </span>
                         <h1 className="mt-2 font-display font-bold text-stone-900 text-3xl">
                             Everato AI Event Copilot
                         </h1>
                         <p className="mt-1 text-stone-600 text-sm">
-                            Orchestrate Everato with natural language. Gemini automatically invokes custom LangChain tools connected to the Go REST API.
+                            Orchestrate Everato with natural language. Tool calls and responses stream in real time.
                         </p>
                     </div>
 
@@ -100,7 +100,7 @@ export default function AICopilotPage() {
                             rows={3}
                             value={prompt}
                             onChange={(e) => setPrompt(e.target.value)}
-                            placeholder="e.g. Create a 2-day AI Hackathon for 250 students in Mumbai next month with Free Student and ₹499 Pro tickets..."
+                            placeholder="Create a 2-day AI Hackathon for 250 students in Mumbai with Free Student and Pro tickets"
                             className="bg-white p-3 border border-[#e7e2da] rounded-xl focus:outline-none focus:border-[#1b4332] w-full text-sm"
                         />
 
@@ -117,15 +117,16 @@ export default function AICopilotPage() {
                             ))}
                         </div>
 
-                        <div className="flex justify-end mt-4">
+                        <div className="flex justify-between items-center gap-3 mt-4">
+                            <span className="font-mono text-stone-500 text-xs">
+                                {statusText}
+                            </span>
                             <button
                                 type="submit"
                                 disabled={loading || !prompt.trim()}
                                 className="px-6 py-2.5 text-sm btn-primary disabled:opacity-50"
                             >
-                                {loading
-                                    ? "Agent Thinking & Calling Tools..."
-                                    : "Run AI Copilot"}
+                                {loading ? "Streaming..." : "Run AI Copilot"}
                             </button>
                         </div>
                     </form>
@@ -136,16 +137,16 @@ export default function AICopilotPage() {
                         </div>
                     )}
 
-                    {reply && (
+                    {(reply || toolCalls.length > 0) && (
                         <div className="space-y-4 mt-6">
-                            <div className="bg-emerald-50 p-6 border border-emerald-200 rounded-2xl">
-                                <h2 className="mb-2 font-mono font-semibold text-[#1b4332] text-xs uppercase tracking-wide">
-                                    AI Copilot Response
-                                </h2>
-                                <p className="text-stone-800 text-sm whitespace-pre-wrap">
-                                    {reply}
-                                </p>
-                            </div>
+                            {reply && (
+                                <div className="bg-emerald-50 p-6 border border-emerald-200 rounded-2xl">
+                                    <h2 className="mb-2 font-mono font-semibold text-[#1b4332] text-xs uppercase tracking-wide">
+                                        AI Copilot Response
+                                    </h2>
+                                    <MarkdownText content={reply} />
+                                </div>
+                            )}
 
                             {toolCalls.length > 0 && (
                                 <div className="card">

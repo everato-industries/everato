@@ -1,8 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+    AlertTriangle,
+    ArrowLeft,
+    ArrowRight,
+    Camera,
+    CheckCircle2,
+    Copy,
+    ExternalLink,
+    Plus,
+    QrCode,
+    RefreshCw,
+    ShieldCheck,
+    XCircle,
+} from "lucide-react";
 import jsQR from "jsqr";
+import MarkdownText from "../components/markdown-text";
 import api, {
     adminAPI,
+    aiCopilotAPI,
     bookingAPI,
     checkinAPI,
     type Event,
@@ -14,10 +30,10 @@ import {
     type AuthResponse,
     clearAuthData,
     getAdminUser,
-    getCookie,
     isAuthenticated,
     saveAuthData,
 } from "../lib/auth";
+import { getFallbackBannerDataUrl, resolveEventBanner } from "../lib/event-image";
 
 interface DashboardStats {
     total_events: number;
@@ -158,7 +174,12 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                         disabled={loading}
                         className="w-full btn-primary"
                     >
-                        {loading ? "Authenticating..." : "Enter Console →"}
+                        {loading ? "Authenticating..." : (
+                            <span className="inline-flex items-center justify-center gap-1.5">
+                                <span>Enter Console</span>
+                                <ArrowRight className="w-4 h-4" />
+                            </span>
+                        )}
                     </button>
                 </form>
 
@@ -167,7 +188,8 @@ function LoginForm({ onLoginSuccess }: { onLoginSuccess: () => void }) {
                         to="/"
                         className="font-mono text-stone-500 hover:text-[#1b4332] text-xs transition-colors"
                     >
-                        ← Return to Public Box Office
+                        <ArrowLeft className="w-3.5 h-3.5 inline mr-1" />
+                        Return to Public Box Office
                     </Link>
                 </div>
             </div>
@@ -192,6 +214,43 @@ function AdminDashboard() {
         Array<{ tool: string; args: Record<string, unknown>; output: string }>
     >([]);
     const [pulseEventId, setPulseEventId] = useState("");
+    const [pulseQuestions, setPulseQuestions] = useState<
+        Array<{
+            id: string;
+            author_name: string;
+            question: string;
+            upvotes: number;
+            is_answered: boolean;
+        }>
+    >([]);
+    const [pulseBooths, setPulseBooths] = useState<
+        Array<{
+            id: string;
+            name: string;
+            points: number;
+            qr_token: string;
+        }>
+    >([]);
+    const [copiedHubUrl, setCopiedHubUrl] = useState(false);
+
+    const loadPulseData = async (eventId: string) => {
+        if (!eventId) {
+            setPulseQuestions([]);
+            setPulseBooths([]);
+            return;
+        }
+        try {
+            const [qRes, bRes] = await Promise.all([
+                pulseAPI.getQuestions(eventId),
+                pulseAPI.getBooths(eventId),
+            ]);
+            setPulseQuestions(qRes.data?.data || []);
+            setPulseBooths(bRes.data?.data?.booths || []);
+        } catch {
+            setPulseQuestions([]);
+            setPulseBooths([]);
+        }
+    };
     const [boothName, setBoothName] = useState("");
     const [boothPoints, setBoothPoints] = useState(25);
     const [boothMsg, setBoothMsg] = useState("");
@@ -746,8 +805,12 @@ function AdminDashboard() {
                         >
                             Gate Scanner
                         </button>
-                        <Link to="/create-event" className="text-sm btn-primary">
-                            + New Event
+                        <Link
+                            to="/create-event"
+                            className="inline-flex items-center gap-1.5 text-sm btn-primary"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>New Event</span>
                         </Link>
                     </div>
                 </header>
@@ -875,17 +938,17 @@ function AdminDashboard() {
                                     <div className="flex justify-between items-center mb-6">
                                         <div>
                                             <span className="font-mono text-[11px] text-amber-700 uppercase tracking-widest">
-                                                Inventory Telemetry
+                                                Schedule Overview
                                             </span>
                                             <h2 className="font-display font-bold text-stone-900 text-xl">
-                                                Event Seat Capacity
+                                                Active Event Lineup
                                             </h2>
                                         </div>
                                         <button
                                             onClick={() => setActiveTab("events")}
                                             className="font-mono font-semibold text-[#1b4332] hover:underline text-xs cursor-pointer"
                                         >
-                                            Full Box Office →
+                                            Full Box Office
                                         </button>
                                     </div>
 
@@ -896,49 +959,43 @@ function AdminDashboard() {
                                             </p>
                                         )
                                         : (
-                                            <div className="space-y-4">
-                                                {chartEvents.map((ev) => {
-                                                    const booked = Math.max(
-                                                        0,
-                                                        ev.total_seats -
-                                                            ev.available_seats,
-                                                    );
-                                                    const pct = ev.total_seats > 0
-                                                        ? Math.round(
-                                                            (booked /
-                                                                ev.total_seats) *
-                                                                100,
-                                                        )
-                                                        : 0;
-                                                    return (
-                                                        <div key={ev.id}>
-                                                            <div className="flex justify-between items-center mb-1.5 text-xs">
-                                                                <span className="font-semibold text-stone-800 truncate max-w-[60%]">
+                                            <div className="space-y-3">
+                                                {chartEvents.map((ev) => (
+                                                    <div
+                                                        key={ev.id}
+                                                        className="flex justify-between items-center gap-3 bg-[#faf8f5] p-3 border border-[#e7e2da] rounded-xl"
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <img
+                                                                src={resolveEventBanner(
+                                                                    ev.banner,
+                                                                    ev.title,
+                                                                )}
+                                                                onError={(e) => {
+                                                                    e.currentTarget.src =
+                                                                        getFallbackBannerDataUrl(
+                                                                            ev.title,
+                                                                        );
+                                                                }}
+                                                                alt={ev.title}
+                                                                className="rounded-lg w-12 h-9 object-cover border border-[#e7e2da] shrink-0"
+                                                            />
+                                                            <div className="min-w-0">
+                                                                <p className="font-semibold text-stone-900 text-sm truncate">
                                                                     {ev.title}
-                                                                </span>
-                                                                <span className="font-mono text-stone-500 tabular-nums">
-                                                                    {ev.available_seats}{" "}
-                                                                    /{" "}
-                                                                    {ev.total_seats}{" "}
-                                                                    open ({pct}%
-                                                                    used)
-                                                                </span>
-                                                            </div>
-                                                            <div className="bg-[#f3efea] rounded-full w-full h-2.5 overflow-hidden">
-                                                                <div
-                                                                    className="bg-gradient-to-r from-[#1b4332] to-amber-600 rounded-full h-full transition-all"
-                                                                    style={{
-                                                                        width:
-                                                                            `${Math.max(
-                                                                                4,
-                                                                                pct,
-                                                                            )}%`,
-                                                                    }}
-                                                                />
+                                                                </p>
+                                                                <p className="text-stone-500 text-xs truncate">
+                                                                    {formatDate(ev.start_time)} • {ev.venue_name || ev.location || "Venue TBA"}
+                                                                </p>
                                                             </div>
                                                         </div>
-                                                    );
-                                                })}
+                                                        <span
+                                                            className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-semibold shrink-0 ${getStatusBadge(ev.status)}`}
+                                                        >
+                                                            {ev.status}
+                                                        </span>
+                                                    </div>
+                                                ))}
                                             </div>
                                         )}
                                 </div>
@@ -966,13 +1023,15 @@ function AdminDashboard() {
                                                 setActiveTab("checkin")}
                                             className="w-full btn-amber"
                                         >
-                                            Launch Gate Scanner →
+                                            <span>Launch Gate Scanner</span>
+                                            <ArrowRight className="w-4 h-4 inline ml-1" />
                                         </button>
                                         <Link
                                             to="/create-event"
-                                            className="block bg-[#1b4332] hover:bg-[#245742] py-3 border border-[#2d6a4f] rounded-xl font-semibold text-white text-sm text-center transition-colors"
+                                            className="inline-flex justify-center items-center gap-1.5 bg-[#1b4332] hover:bg-[#245742] py-3 border border-[#2d6a4f] rounded-xl font-semibold text-white text-sm text-center transition-colors w-full"
                                         >
-                                            + Publish New Event
+                                            <Plus className="w-4 h-4" />
+                                            <span>Publish New Event</span>
                                         </Link>
                                     </div>
                                 </div>
@@ -1054,7 +1113,7 @@ function AdminDashboard() {
                                                         Schedule
                                                     </th>
                                                     <th className="px-6 py-4">
-                                                        Inventory
+                                                        Venue
                                                     </th>
                                                     <th className="px-6 py-4">
                                                         Status
@@ -1071,24 +1130,43 @@ function AdminDashboard() {
                                                         className="hover:bg-[#faf8f5] transition-colors"
                                                     >
                                                         <td className="px-6 py-4">
-                                                            <Link
-                                                                to={`/events/${ev.slug}`}
-                                                                className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-base"
-                                                            >
-                                                                {ev.title}
-                                                            </Link>
-                                                            <p className="font-mono text-stone-400 text-xs">
-                                                                /{ev.slug}
-                                                            </p>
+                                                            <div className="flex items-center gap-3">
+                                                                <img
+                                                                    src={resolveEventBanner(
+                                                                        ev.banner,
+                                                                        ev.title,
+                                                                    )}
+                                                                    onError={(e) => {
+                                                                        e.currentTarget.src =
+                                                                            getFallbackBannerDataUrl(
+                                                                                ev.title,
+                                                                            );
+                                                                    }}
+                                                                    alt={ev.title}
+                                                                    className="rounded-lg w-12 h-9 object-cover border border-[#e7e2da] shrink-0"
+                                                                />
+                                                                <div>
+                                                                    <Link
+                                                                        to={`/events/${ev.slug}`}
+                                                                        className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-base"
+                                                                    >
+                                                                        {ev.title}
+                                                                    </Link>
+                                                                    <p className="font-mono text-stone-400 text-xs">
+                                                                        /{ev.slug}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
                                                         </td>
                                                         <td className="px-6 py-4 text-stone-600 text-xs">
                                                             {formatDate(
                                                                 ev.start_time,
                                                             )}
                                                         </td>
-                                                        <td className="px-6 py-4 font-mono text-stone-700 text-xs tabular-nums">
-                                                            {ev.available_seats}{" "}
-                                                            / {ev.total_seats}
+                                                        <td className="px-6 py-4 text-stone-700 text-xs">
+                                                            {ev.venue_name ||
+                                                                ev.location ||
+                                                                "TBA"}
                                                         </td>
                                                         <td className="px-6 py-4">
                                                             <span
@@ -1185,7 +1263,8 @@ function AdminDashboard() {
                                                 }))}
                                             className="px-4 py-2 text-xs btn-secondary"
                                         >
-                                            ← Prev
+                                            <ArrowLeft className="w-3.5 h-3.5 inline mr-1" />
+                                            Prev
                                         </button>
                                         <button
                                             disabled={eventFilters.page >=
@@ -1197,7 +1276,8 @@ function AdminDashboard() {
                                                 }))}
                                             className="px-4 py-2 text-xs btn-secondary"
                                         >
-                                            Next →
+                                            Next
+                                            <ArrowRight className="w-3.5 h-3.5 inline ml-1" />
                                         </button>
                                     </div>
                                 </div>
@@ -1235,13 +1315,14 @@ function AdminDashboard() {
                                         <button
                                             type="button"
                                             onClick={cameraActive ? stopGateCamera : startGateCamera}
-                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
                                                 cameraActive
                                                     ? "bg-rose-600 text-white"
                                                     : "bg-amber-400 text-stone-900 hover:bg-amber-300"
                                             }`}
                                         >
-                                            {cameraActive ? "Stop Camera" : "📷 Start Camera QR Scanner"}
+                                            <Camera className="w-3.5 h-3.5" />
+                                            <span>{cameraActive ? "Stop Camera" : "Start Camera QR Scanner"}</span>
                                         </button>
                                     </div>
 
@@ -1273,7 +1354,12 @@ function AdminDashboard() {
                                         >
                                             {checkinLoading
                                                 ? "Verifying..."
-                                                : "Validate & Admit →"}
+                                                : (
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <span>Validate and Admit</span>
+                                                        <ArrowRight className="w-4 h-4" />
+                                                    </span>
+                                                )}
                                         </button>
                                     </form>
 
@@ -1290,11 +1376,26 @@ function AdminDashboard() {
                                         >
                                             <p className="font-display font-bold text-base">
                                                 {checkinResult.valid
-                                                    ? "✓ ADMITTED"
+                                                    ? (
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <CheckCircle2 className="w-4 h-4" />
+                                                            <span>ADMITTED</span>
+                                                        </span>
+                                                    )
                                                     : checkinResult
                                                             .already_checked_in
-                                                    ? "⚠ ALREADY CHECKED IN"
-                                                    : "✕ INVALID PASS"}
+                                                    ? (
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <AlertTriangle className="w-4 h-4" />
+                                                            <span>ALREADY CHECKED IN</span>
+                                                        </span>
+                                                    )
+                                                    : (
+                                                        <span className="inline-flex items-center gap-1.5">
+                                                            <XCircle className="w-4 h-4" />
+                                                            <span>INVALID PASS</span>
+                                                        </span>
+                                                    )}
                                             </p>
                                             <p className="mt-1 text-xs opacity-90">
                                                 {checkinResult.message}
@@ -1437,6 +1538,9 @@ function AdminDashboard() {
                                                         <th className="py-3">
                                                             Booked
                                                         </th>
+                                                        <th className="py-3 text-right">
+                                                            Desk Action
+                                                        </th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-[#efeae2] text-sm">
@@ -1487,6 +1591,46 @@ function AdminDashboard() {
                                                                             .created_at,
                                                                     )}
                                                                 </td>
+                                                                <td className="py-3 text-right">
+                                                                    {(b.status ===
+                                                                        "PENDING" ||
+                                                                        b.status ===
+                                                                            "PENDING_PAYMENT") ? (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={async () => {
+                                                                                try {
+                                                                                    const res =
+                                                                                        await bookingAPI.adminConfirmBooking(
+                                                                                            b.id,
+                                                                                        );
+                                                                                    const count =
+                                                                                        res.data?.data?.tickets?.length ||
+                                                                                        1;
+                                                                                    showToast(
+                                                                                        `Verified payment and issued ${count} QR pass(es) for ${b.first_name} ${b.last_name}.`,
+                                                                                    );
+                                                                                    fetchEventBookings(
+                                                                                        selectedEventId,
+                                                                                    );
+                                                                                } catch {
+                                                                                    showToast(
+                                                                                        "Failed to verify booking.",
+                                                                                    );
+                                                                                }
+                                                                            }}
+                                                                            className="bg-[#1b4332] hover:bg-[#143326] px-3 py-1.5 rounded-lg font-semibold text-white text-xs transition cursor-pointer"
+                                                                        >
+                                                                            Verify &amp; Issue Pass
+                                                                        </button>
+                                                                    ) : (
+                                                                        <span className="font-mono text-stone-400 text-xs">
+                                                                            {b.status === "CONFIRMED"
+                                                                                ? "Pass Issued"
+                                                                                : "Closed"}
+                                                                        </span>
+                                                                    )}
+                                                                </td>
                                                             </tr>
                                                         ),
                                                     )}
@@ -1518,7 +1662,12 @@ function AdminDashboard() {
                                 >
                                     {showNewAdminForm
                                         ? "Cancel"
-                                        : "+ Add Team Member"}
+                                        : (
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <Plus className="w-4 h-4" />
+                                                <span>Add Team Member</span>
+                                            </span>
+                                        )}
                                 </button>
                             </div>
 
@@ -1791,7 +1940,10 @@ function AdminDashboard() {
                                         to="/ai-copilot"
                                         className="text-xs font-semibold text-indigo-700 hover:underline"
                                     >
-                                        Open Fullscreen Copilot →
+                                        <span className="inline-flex items-center gap-1">
+                                            <span>Open Fullscreen Copilot</span>
+                                            <ArrowRight className="w-3.5 h-3.5" />
+                                        </span>
                                     </Link>
                                 </div>
                                 <form
@@ -1802,24 +1954,26 @@ function AdminDashboard() {
                                         setAiReply("");
                                         setAiToolCalls([]);
                                         try {
-                                            const adminToken =
-                                                getCookie("everato_admin_token") ||
-                                                localStorage.getItem("everato_admin_token") ||
-                                                "";
-                                            const res = await fetch("http://localhost:8001/ai/copilot", {
-                                                method: "POST",
-                                                headers: {
-                                                    "Content-Type": "application/json",
-                                                    ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {}),
+                                            await aiCopilotAPI.stream(
+                                                "copilot",
+                                                aiPrompt,
+                                                {
+                                                    onStatus: (msg) => {
+                                                        if (!aiReply) setAiReply(msg);
+                                                    },
+                                                    onToolCall: (tc) =>
+                                                        setAiToolCalls((prev) => [...prev, tc]),
+                                                    onToken: (text) =>
+                                                        setAiReply((prev) =>
+                                                            prev.startsWith("Thinking") ||
+                                                            prev.startsWith("Running tool")
+                                                                ? text
+                                                                : prev + text,
+                                                        ),
+                                                    onError: (errMsg) => setAiReply(errMsg),
                                                 },
-                                                body: JSON.stringify({
-                                                    prompt: aiPrompt,
-                                                    admin_id: currentAdmin?.id || "",
-                                                }),
-                                            });
-                                            const json = await res.json();
-                                            setAiReply(json.data?.reply || json.detail || "Completed.");
-                                            setAiToolCalls(json.data?.tool_calls || []);
+                                                currentAdmin?.id || "",
+                                            );
                                             fetchDashboardData();
                                         } catch (err) {
                                             setAiReply(err instanceof Error ? err.message : "AI service error");
@@ -1858,8 +2012,8 @@ function AdminDashboard() {
                                     </div>
                                 </form>
                                 {aiReply && (
-                                    <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-stone-800 whitespace-pre-wrap">
-                                        {aiReply}
+                                    <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                                        <MarkdownText content={aiReply} />
                                     </div>
                                 )}
                                 {aiToolCalls.length > 0 && (
@@ -1879,99 +2033,286 @@ function AdminDashboard() {
                         </div>
                     )}
 
-                    {activeTab === "live-pulse" && (
-                        <div className="space-y-6">
-                            <div className="card space-y-4">
-                                <div className="flex flex-wrap items-center justify-between gap-3">
-                                    <div>
-                                        <h2 className="font-display font-bold text-stone-900 text-xl">
-                                            Live Pulse, Gamified Booths & Certificate Verifier
-                                        </h2>
-                                        <p className="text-xs text-stone-500">
-                                            Launch real-time seat locking, dynamic surge pricing, live Q&amp;A, and booth passports for any event.
-                                        </p>
-                                    </div>
-                                    <Link
-                                        to="/verify"
-                                        className="rounded-xl bg-stone-900 text-white px-4 py-2 text-xs font-semibold"
-                                    >
-                                        Open Certificate Verifier →
-                                    </Link>
-                                </div>
+                    {activeTab === "live-pulse" && (() => {
+                        const selectedPulseEvent = allEventsList.find((e) => e.id === pulseEventId);
+                        const liveHubPath = selectedPulseEvent ? `/events/${selectedPulseEvent.slug}/live` : "";
+                        const liveHubFullUrl = selectedPulseEvent
+                            ? `${window.location.origin}/www/events/${selectedPulseEvent.slug}/live`
+                            : "";
+                        const unansweredCount = pulseQuestions.filter((q) => !q.is_answered).length;
 
-                                <div className="grid gap-3 md:grid-cols-2">
-                                    <select
-                                        value={pulseEventId}
-                                        onChange={(e) => setPulseEventId(e.target.value)}
-                                        className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                                    >
-                                        <option value="">Select an event...</option>
-                                        {allEventsList.map((ev) => (
-                                            <option key={ev.id} value={ev.id}>
-                                                {ev.title} ({ev.slug})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    {pulseEventId && (
+                        return (
+                            <div className="space-y-6">
+                                {/* Event Selector & Quick Links */}
+                                <div className="card space-y-5">
+                                    <div className="flex flex-wrap justify-between items-start gap-4">
+                                        <div>
+                                            <h2 className="font-display font-bold text-stone-900 text-xl">
+                                                Live Hub, Booths &amp; Certificates
+                                            </h2>
+                                            <p className="mt-1 text-stone-500 text-sm">
+                                                Manage live Q&amp;A, sponsor booth passports, and attendee certificate verification.
+                                            </p>
+                                        </div>
                                         <Link
-                                            to={`/events/${allEventsList.find((e) => e.id === pulseEventId)?.slug || ""}/live`}
-                                            className="inline-flex items-center justify-center rounded-xl bg-emerald-700 text-white px-4 py-2 text-sm font-semibold"
+                                            to="/verify"
+                                            className="inline-flex items-center gap-2 px-4 py-2 text-xs btn-secondary"
                                         >
-                                            Open Live Pulse Command Center →
+                                            <ShieldCheck className="w-4 h-4 text-[#1b4332]" />
+                                            <span>Certificate Verifier</span>
                                         </Link>
-                                    )}
+                                    </div>
+
+                                    <div className="flex flex-col lg:flex-row lg:items-end gap-3 pt-4 border-[#e7e2da] border-t">
+                                        <div className="flex-1 min-w-0">
+                                            <label className="block mb-1.5 font-mono font-semibold text-[11px] text-stone-500 uppercase tracking-wider">
+                                                Target Event
+                                            </label>
+                                            <select
+                                                value={pulseEventId}
+                                                onChange={(e) => {
+                                                    const id = e.target.value;
+                                                    setPulseEventId(id);
+                                                    setBoothMsg("");
+                                                    loadPulseData(id);
+                                                }}
+                                                className="bg-white px-3.5 py-2.5 border border-[#e7e2da] rounded-xl focus:outline-none focus:border-[#1b4332] w-full text-stone-900 text-sm"
+                                            >
+                                                <option value="">Select an event to manage...</option>
+                                                {allEventsList.map((ev) => (
+                                                    <option key={ev.id} value={ev.id}>
+                                                        {ev.title}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        {selectedPulseEvent && (
+                                            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        navigator.clipboard.writeText(liveHubFullUrl);
+                                                        setCopiedHubUrl(true);
+                                                        setTimeout(() => setCopiedHubUrl(false), 2000);
+                                                    }}
+                                                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs btn-secondary cursor-pointer"
+                                                >
+                                                    <Copy className="w-3.5 h-3.5" />
+                                                    <span>{copiedHubUrl ? "Copied Hub URL" : "Copy Hub URL"}</span>
+                                                </button>
+                                                <Link
+                                                    to={liveHubPath}
+                                                    className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs btn-primary"
+                                                >
+                                                    <span>Open Live Hub</span>
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                </Link>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {pulseEventId && (
-                                    <form
-                                        onSubmit={async (e) => {
-                                            e.preventDefault();
-                                            if (!boothName.trim()) return;
-                                            try {
-                                                const res = await pulseAPI.createBooth(
-                                                    pulseEventId,
-                                                    boothName.trim(),
-                                                    "Sponsor / Activity Booth",
-                                                    boothPoints
-                                                );
-                                                setBoothMsg(
-                                                    `Created booth "${boothName}"! QR Token: ${res.data?.data?.qr_token}`
-                                                );
-                                                setBoothName("");
-                                            } catch {
-                                                setBoothMsg("Failed to create booth.");
-                                            }
-                                        }}
-                                        className="flex flex-wrap gap-2 pt-2 border-t border-stone-200"
-                                    >
-                                        <input
-                                            value={boothName}
-                                            onChange={(e) => setBoothName(e.target.value)}
-                                            placeholder="New Booth Name (e.g. AI Robotics Stall)"
-                                            className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                                        />
-                                        <input
-                                            type="number"
-                                            value={boothPoints}
-                                            onChange={(e) => setBoothPoints(Number(e.target.value))}
-                                            className="w-24 rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                                        />
-                                        <button
-                                            type="submit"
-                                            className="rounded-xl bg-[#1b4332] text-white px-4 py-2 text-sm font-semibold"
-                                        >
-                                            Create Booth
-                                        </button>
-                                    </form>
-                                )}
-                                {boothMsg && (
-                                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs font-mono text-emerald-900">
-                                        {boothMsg}
+                                    <div className="gap-6 grid lg:grid-cols-2">
+                                        {/* Booth Passport Management */}
+                                        <div className="card space-y-4">
+                                            <div>
+                                                <h3 className="font-display font-bold text-stone-900 text-lg">
+                                                    Sponsor &amp; Activity Booths
+                                                </h3>
+                                                <p className="mt-0.5 text-stone-500 text-xs">
+                                                    Create check-in booths so attendees can collect passport points.
+                                                </p>
+                                            </div>
+
+                                            <form
+                                                onSubmit={async (e) => {
+                                                    e.preventDefault();
+                                                    if (!boothName.trim()) return;
+                                                    try {
+                                                        const res = await pulseAPI.createBooth(
+                                                            pulseEventId,
+                                                            boothName.trim(),
+                                                            "Sponsor / Activity Booth",
+                                                            boothPoints
+                                                        );
+                                                        setBoothMsg(
+                                                            `Created "${boothName.trim()}" • QR Token: ${res.data?.data?.qr_token}`
+                                                        );
+                                                        setBoothName("");
+                                                        loadPulseData(pulseEventId);
+                                                    } catch {
+                                                        setBoothMsg("Failed to create booth.");
+                                                    }
+                                                }}
+                                                className="flex flex-col sm:flex-row sm:items-end gap-2.5"
+                                            >
+                                                <div className="flex-1 min-w-0">
+                                                    <label className="block mb-1 font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                                        Booth Name
+                                                    </label>
+                                                    <input
+                                                        value={boothName}
+                                                        onChange={(e) => setBoothName(e.target.value)}
+                                                        placeholder="e.g. AI Robotics Stall"
+                                                        className="bg-white px-3.5 py-2 border border-[#e7e2da] rounded-xl focus:outline-none focus:border-[#1b4332] w-full text-sm"
+                                                    />
+                                                </div>
+                                                <div className="w-full sm:w-24">
+                                                    <label className="block mb-1 font-mono text-[11px] text-stone-500 uppercase tracking-wider">
+                                                        Points
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min={1}
+                                                        value={boothPoints}
+                                                        onChange={(e) => setBoothPoints(Number(e.target.value))}
+                                                        className="bg-white px-3 py-2 border border-[#e7e2da] rounded-xl focus:outline-none focus:border-[#1b4332] w-full text-sm"
+                                                    />
+                                                </div>
+                                                <button
+                                                    type="submit"
+                                                    className="inline-flex justify-center items-center gap-1.5 px-4 py-2 text-xs btn-primary shrink-0 cursor-pointer"
+                                                >
+                                                    <Plus className="w-3.5 h-3.5" />
+                                                    <span>Add Booth</span>
+                                                </button>
+                                            </form>
+
+                                            {boothMsg && (
+                                                <div className="bg-emerald-50 p-3 border border-emerald-200 rounded-xl font-mono text-emerald-900 text-xs">
+                                                    {boothMsg}
+                                                </div>
+                                            )}
+
+                                            <div className="space-y-2 pt-2 border-[#e7e2da] border-t">
+                                                {pulseBooths.length === 0 ? (
+                                                    <p className="py-5 text-stone-500 text-xs text-center">
+                                                        No booths configured for this event yet.
+                                                    </p>
+                                                ) : (
+                                                    pulseBooths.map((booth) => (
+                                                        <div
+                                                            key={booth.id}
+                                                            className="flex justify-between items-center gap-3 bg-[#faf8f5] px-3.5 py-2.5 border border-[#e7e2da] rounded-xl"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="font-semibold text-stone-900 text-sm truncate">
+                                                                    {booth.name}
+                                                                </p>
+                                                                <p className="inline-flex items-center gap-1 font-mono text-[11px] text-stone-500">
+                                                                    <QrCode className="w-3 h-3" />
+                                                                    <span>{booth.qr_token}</span>
+                                                                </p>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 shrink-0">
+                                                                <span className="bg-emerald-100 px-2.5 py-0.5 rounded-full font-mono font-semibold text-[#1b4332] text-xs">
+                                                                    {booth.points} pts
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        navigator.clipboard.writeText(booth.qr_token);
+                                                                        showToast(`Copied token ${booth.qr_token}`);
+                                                                    }}
+                                                                    title="Copy QR token"
+                                                                    className="hover:bg-stone-200 p-1.5 rounded-lg text-stone-600 cursor-pointer"
+                                                                >
+                                                                    <Copy className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Live Session Q&A Moderation */}
+                                        <div className="card space-y-4">
+                                            <div className="flex justify-between items-start gap-3">
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex items-center gap-2">
+                                                        <h3 className="font-display font-bold text-stone-900 text-lg">
+                                                            Live Session Q&amp;A Moderation
+                                                        </h3>
+                                                        {pulseQuestions.length > 0 && (
+                                                            <span className="bg-stone-100 px-2 py-0.5 rounded-full font-mono font-medium text-stone-600 text-[11px] shrink-0">
+                                                                {unansweredCount} open
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-0.5 text-stone-500 text-xs">
+                                                        Review attendee questions and mark them answered as the host responds.
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => loadPulseData(pulseEventId)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs btn-secondary shrink-0 cursor-pointer"
+                                                >
+                                                    <RefreshCw className="w-3.5 h-3.5" />
+                                                    <span>Refresh</span>
+                                                </button>
+                                            </div>
+
+                                            {pulseQuestions.length === 0 ? (
+                                                <p className="py-8 text-stone-500 text-xs text-center">
+                                                    No live questions submitted for this event yet.
+                                                </p>
+                                            ) : (
+                                                <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                                                    {pulseQuestions.map((q) => (
+                                                        <div
+                                                            key={q.id}
+                                                            className="flex flex-wrap justify-between items-center gap-3 bg-[#faf8f5] p-3.5 border border-[#e7e2da] rounded-xl"
+                                                        >
+                                                            <div className="flex-1 min-w-0">
+                                                                <p className="font-medium text-stone-900 text-sm">
+                                                                    {q.question}
+                                                                </p>
+                                                                <p className="mt-0.5 font-mono text-[11px] text-stone-500">
+                                                                    {q.author_name} • {q.upvotes} upvote(s)
+                                                                </p>
+                                                            </div>
+                                                            {q.is_answered ? (
+                                                                <span className="inline-flex items-center gap-1 bg-emerald-100 px-2.5 py-1 rounded-full font-mono font-semibold text-[#1b4332] text-xs shrink-0">
+                                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                    <span>Answered</span>
+                                                                </span>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={async () => {
+                                                                        try {
+                                                                            await pulseAPI.answerQuestion(pulseEventId, q.id);
+                                                                            setPulseQuestions((prev) =>
+                                                                                prev.map((item) =>
+                                                                                    item.id === q.id
+                                                                                        ? { ...item, is_answered: true }
+                                                                                        : item,
+                                                                                ),
+                                                                            );
+                                                                            showToast("Question marked as answered.");
+                                                                        } catch {
+                                                                            showToast("Failed to update question.");
+                                                                        }
+                                                                    }}
+                                                                    className="bg-[#1b4332] hover:bg-[#143326] px-3 py-1.5 rounded-lg font-semibold text-white text-xs cursor-pointer shrink-0"
+                                                                >
+                                                                    Mark Answered
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                 )}
                             </div>
-                        </div>
-                    )}
+                        );
+                    })()}
                 </main>
             </div>
         </div>

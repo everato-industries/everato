@@ -85,7 +85,7 @@ func pickString(newVal *string, existing string) string {
 }
 
 // UpdateEventBySlug updates an event and optionally its ticket types.
-func UpdateEventBySlug(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func UpdateEventBySlug(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

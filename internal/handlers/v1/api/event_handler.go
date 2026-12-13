@@ -8,6 +8,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -30,7 +31,8 @@ import (
 //   - /all    - List all events with pagination (POST)
 type EventHandler struct {
 	Repo     *repository.Queries // Database repository for event operations
-	Conn     *pgx.Conn           // Database connection for transactions
+	Conn     *pgx.Conn           // Database connection for middleware compatibility
+	Pool     *pgxpool.Pool       // Concurrency-safe connection pool
 	BasePath string              // Base URL path for event endpoints
 	Cfg      *config.Config      // Application configuration
 }
@@ -49,23 +51,23 @@ func NewEventHandler(cfg *config.Config) *EventHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	// Establish connection to the PostgreSQL database
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	// Establish pooled connection to the PostgreSQL database
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to the postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to the postgres pool", "err", err.Error())
 		return &EventHandler{
 			Repo: nil,
 		}
 	}
+	conn, _ := pgx.Connect(context.Background(), dbURL)
 
-	// Initialize repository with database connection
-	repo := repository.New(conn)
+	// Initialize repository with concurrency-safe pool
+	repo := repository.New(pool)
 	return &EventHandler{
 		Repo:     repo,
 		Conn:     conn,
+		Pool:     pool,
 		BasePath: "/events",
 		Cfg:      cfg,
 	}
@@ -139,7 +141,7 @@ func (h *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	// Delegate event creation to the service layer
 	// This separates HTTP handling from business logic
-	event.CreateEvent(wr, h.Repo, h.Conn)
+	event.CreateEvent(wr, h.Repo, h.Pool)
 }
 
 // UpdateEvent handles requests to update an existing event.
@@ -188,7 +190,7 @@ func (h *EventHandler) GetAllEvents(w http.ResponseWriter, r *http.Request) {
 
 	// Delegate event creation to the service layer
 	// This separates HTTP handling from business logic
-	event.GetAllEvents(wr, h.Repo, h.Conn)
+	event.GetAllEvents(wr, h.Repo, h.Pool)
 }
 
 // GetRecentEvents handles requests to retrieve recent events from the system.
@@ -217,7 +219,7 @@ func (h *EventHandler) GetRecentEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Delegate to the service layer
-	event.GetRecentEvents(wr, h.Repo, h.Conn)
+	event.GetRecentEvents(wr, h.Repo, h.Pool)
 }
 
 // GetBySlug handles requests to retrieve a specific event by its slug.
@@ -249,7 +251,7 @@ func (h *EventHandler) GetBySlug(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event.GetEventBySlug(wr, h.Repo, h.Conn)
+	event.GetEventBySlug(wr, h.Repo, h.Pool)
 }
 
 // UpdateEventBySlug handles requests to update an existing event by its slug.
@@ -282,7 +284,7 @@ func (h *EventHandler) UpdateEventBySlug(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	event.UpdateEventBySlug(wr, h.Repo, h.Conn)
+	event.UpdateEventBySlug(wr, h.Repo, h.Pool)
 }
 
 // DeleteEventBySlug handles requests to delete an event by its slug.

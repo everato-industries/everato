@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import axios from "axios";
 import Layout from "../../components/layout";
 import { useAuth } from "../../hooks/useAuth";
@@ -159,7 +160,10 @@ export default function LoginPage() {
                                 to="/admin"
                                 className="text-stone-500 hover:text-emerald-800 text-xs transition-colors"
                             >
-                                Event Organizer? Sign in to Admin Console →
+                                <span className="inline-flex items-center gap-1">
+                                    <span>Event Organizer? Sign in to Admin Console</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                </span>
                             </Link>
                         </div>
                     </div>

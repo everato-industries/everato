@@ -1,5 +1,7 @@
 """LangChain + Gemini agent orchestrator for Everato AI Copilot."""
 
+from collections.abc import Iterator
+import json
 import os
 from typing import Any
 
@@ -23,22 +25,22 @@ Rules:
 
 def build_llm(model_name: str | None = None):
     api_key = os.getenv("GEMINI_API_KEY", "")
-    model = model_name or os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    model = model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not set in environment")
     return ChatGoogleGenerativeAI(
         model=model,
         google_api_key=api_key,
         temperature=0.2,
-        max_retries=1,
-        timeout=20,
+        max_retries=0,
+        timeout=15,
     )
 
 
 def _invoke_with_fallback(messages: list[Any]):
-    primary = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    primary = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     candidates = [primary]
-    for fb in ("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"):
+    for fb in ("gemini-3.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"):
         if fb not in candidates:
             candidates.append(fb)
 
@@ -108,6 +110,72 @@ def run_copilot(
             "reply": _extract_text(final_msg.content),
             "tool_calls": tool_calls_log,
         }
+    finally:
+        request_auth_token.reset(tok_reset)
+        request_admin_id.reset(adm_reset)
+
+
+def _sse(event_name: str, data: Any) -> str:
+    return f"event: {event_name}\ndata: {json.dumps(data)}\n\n"
+
+
+def stream_copilot(
+    prompt: str,
+    auth_token: str = "",
+    admin_id: str = "",
+    max_steps: int = 5,
+) -> Iterator[str]:
+    """Stream status, tool_call, and token SSE events from Gemini + LangChain."""
+    tok_reset = request_auth_token.set(auth_token)
+    adm_reset = request_admin_id.set(admin_id)
+    try:
+        tool_map = {t.name: t for t in ALL_TOOLS}
+        messages: list[Any] = [
+            SystemMessage(content=SYSTEM_PROMPT),
+            HumanMessage(content=prompt),
+        ]
+
+        yield _sse("status", {"message": "Thinking..."})
+
+        for _ in range(max_steps):
+            ai_msg = _invoke_with_fallback(messages)
+            messages.append(ai_msg)
+
+            tool_calls = getattr(ai_msg, "tool_calls", None)
+            if not tool_calls:
+                text = _extract_text(ai_msg.content)
+                # Stream text progressively in word-sized chunks
+                words = text.split(" ")
+                for i in range(0, len(words), 3):
+                    chunk = " ".join(words[i : i + 3])
+                    if i + 3 < len(words):
+                        chunk += " "
+                    yield _sse("token", {"text": chunk})
+                yield _sse("done", {"ok": True})
+                return
+
+            for tc in tool_calls:
+                name = tc["name"]
+                args = tc["args"]
+                yield _sse("status", {"message": f"Running tool: {name}..."})
+                tool_fn = tool_map.get(name)
+                result = f"Unknown tool: {name}" if tool_fn is None else tool_fn.invoke(args)
+                yield _sse(
+                    "tool_call",
+                    {"tool": name, "args": args, "output": str(result)},
+                )
+                messages.append(ToolMessage(content=str(result), tool_call_id=tc["id"]))
+
+        yield _sse("status", {"message": "Summarizing results..."})
+        primary = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        llm = build_llm(primary)
+        for chunk in llm.stream(messages):
+            t = _extract_text(chunk.content)
+            if t:
+                yield _sse("token", {"text": t})
+        yield _sse("done", {"ok": True})
+    except Exception as exc:
+        yield _sse("error", {"detail": str(exc)})
     finally:
         request_auth_token.reset(tok_reset)
         request_admin_id.reset(adm_reset)

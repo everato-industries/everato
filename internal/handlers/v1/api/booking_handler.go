@@ -113,6 +113,7 @@ func (h *BookingHandler) RegisterRoutes(router *mux.Router) {
 	adminProtected := bookings.NewRoute().Subrouter()
 	adminProtected.Use(adminGuard.Guard)
 	adminProtected.HandleFunc("/event/{eventId}", h.GetEventBookings).Methods(http.MethodGet)
+	adminProtected.HandleFunc("/{bookingId}/admin-confirm", h.ConfirmBooking).Methods(http.MethodPost)
 	adminProtected.HandleFunc("/checkin", h.CheckInTicket).Methods(http.MethodPost)
 }
 

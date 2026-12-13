@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Check, QrCode, X } from "lucide-react";
 import Layout from "../components/layout";
 import { bookingAPI, ticketAPI, type Ticket } from "../lib/api";
 import { useAuth } from "../hooks/useAuth";
@@ -103,7 +104,7 @@ function TicketModal({ booking, onClose }: TicketModalProps) {
                         className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg transition-colors"
                         aria-label="Close"
                     >
-                        ✕
+                        <X className="w-5 h-5" />
                     </button>
                     <span className="text-xs uppercase tracking-wider text-gray-400 font-semibold">
                         Admission Pass
@@ -165,7 +166,12 @@ function TicketModal({ booking, onClose }: TicketModalProps) {
                                             : "bg-emerald-100 text-emerald-800"
                                     }`}
                                 >
-                                    {activeTicket.is_checked_in ? "✓ Already Checked In" : "● Valid for Entry"}
+                                    {activeTicket.is_checked_in ? (
+                                        <span className="inline-flex items-center gap-1">
+                                            <Check className="w-3.5 h-3.5" />
+                                            <span>Already Checked In</span>
+                                        </span>
+                                    ) : "Valid for Entry"}
                                 </span>
                                 <p className="font-mono text-xs text-gray-500 mt-1 select-all">
                                     {activeTicket.ticket_number}
@@ -327,7 +333,7 @@ function BookingCard({
                     onClick={() => onShowTickets(booking)}
                     className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-black text-white text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors shadow-sm"
                 >
-                    <span>📱</span>
+                    <QrCode className="w-4 h-4" />
                     <span>View QR Ticket / Pass</span>
                 </button>
             </div>

@@ -10,7 +10,6 @@ import (
 	"github.com/dtg-lucifer/everato/pkg"
 	"github.com/go-playground/validator/v10"
 	"github.com/gorilla/mux"
-	"github.com/jackc/pgx/v5"
 )
 
 // UpdateAdminDTO defines the structure for admin update requests
@@ -31,7 +30,7 @@ func (u *UpdateAdminDTO) Validate() error {
 	return v.Struct(u)
 }
 
-func UpdateAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func UpdateAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

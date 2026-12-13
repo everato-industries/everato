@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 import Layout from "../components/layout";
 import { certificateAPI } from "../lib/api";
 
@@ -91,10 +92,18 @@ export default function VerifyCertificatePage() {
                                         : "border-rose-300 bg-rose-50"
                                 }`}
                             >
-                                <div className="font-mono text-xs font-bold uppercase tracking-wider text-[#1b4332]">
-                                    {valid
-                                        ? "✓ Cryptographically Verified Authentic"
-                                        : "✗ Signature Verification Failed"}
+                                <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider text-[#1b4332]">
+                                    {valid ? (
+                                        <>
+                                            <ShieldCheck className="w-4 h-4" />
+                                            <span>Cryptographically Verified Authentic</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ShieldAlert className="w-4 h-4 text-rose-700" />
+                                            <span className="text-rose-700">Signature Verification Failed</span>
+                                        </>
+                                    )}
                                 </div>
                                 <div className="mt-4 space-y-2 text-sm text-stone-800">
                                     <div>

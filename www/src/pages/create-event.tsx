@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { Plus } from "lucide-react";
 
 import Layout from "../components/layout";
 import api from "../lib/api";
 import { getAdminUser } from "../lib/auth";
+import { getFallbackBannerDataUrl, resolveEventBanner } from "../lib/event-image";
 
-// Event creation form data types
 interface TicketType {
     name: string;
     price: number;
@@ -27,8 +28,6 @@ interface EventFormData {
     end_time: string;
     location: string;
     admin_id: string;
-    banner_file?: File;
-    icon_file?: File;
     banner_url?: string;
     icon_url?: string;
     total_seats: number;
@@ -36,7 +35,6 @@ interface EventFormData {
     status?: string;
     ticket_types: TicketType[];
     coupons: Coupon[];
-    // Additional fields for comprehensive event creation
     event_type: string;
     category: string;
     tags: string;
@@ -49,9 +47,7 @@ interface EventFormData {
     contact_phone: string;
     social_links: {
         website?: string;
-        facebook?: string;
         twitter?: string;
-        instagram?: string;
         linkedin?: string;
     };
     venue_details: {
@@ -62,8 +58,6 @@ interface EventFormData {
         state: string;
         postal_code: string;
         country: string;
-        latitude?: number;
-        longitude?: number;
     };
     organizer_info: {
         organizer_name: string;
@@ -73,29 +67,47 @@ interface EventFormData {
     };
 }
 
+const STEPS = [
+    { id: 1, title: "Event details", subtitle: "Title, schedule, and category" },
+    { id: 2, title: "Venue and cover", subtitle: "Location and cover artwork" },
+    { id: 3, title: "Tickets and promos", subtitle: "Tiers, pricing, and coupons" },
+    { id: 4, title: "Organizer and review", subtitle: "Host details and publish" },
+] as const;
+
 export default function CreateEventPage() {
     const navigate = useNavigate();
+    const [step, setStep] = useState<number>(1);
     const [authenticated, setAuthenticated] = useState(false);
     const [loading, setLoading] = useState(true);
     const [submitLoading, setSubmitLoading] = useState(false);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
+    const defaultStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 16);
+    const defaultEnd = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 4 * 3600 * 1000)
+        .toISOString()
+        .slice(0, 16);
+
     const [formData, setFormData] = useState<EventFormData>({
         title: "",
         description: "",
-        start_time: "",
-        end_time: "",
+        start_time: defaultStart,
+        end_time: defaultEnd,
         location: "",
         admin_id: "",
+        banner_url: "",
         total_seats: 100,
         available_seats: 100,
         status: "CREATED",
-        ticket_types: [{
-            name: "General Admission",
-            price: 50,
-            available_tickets: 50,
-        }],
+        ticket_types: [
+            {
+                name: "General Admission",
+                price: 0,
+                available_tickets: 100,
+            },
+        ],
         coupons: [],
         event_type: "CONFERENCE",
         category: "TECHNOLOGY",
@@ -103,7 +115,7 @@ export default function CreateEventPage() {
         max_tickets_per_user: 10,
         booking_start_time: "",
         booking_end_time: "",
-        refund_policy: "",
+        refund_policy: "Full refund available up to 7 days before the event.",
         terms_and_conditions: "",
         contact_email: "",
         contact_phone: "",
@@ -114,7 +126,7 @@ export default function CreateEventPage() {
             city: "",
             state: "",
             postal_code: "",
-            country: "USA",
+            country: "India",
         },
         organizer_info: {
             organizer_name: "",
@@ -124,50 +136,38 @@ export default function CreateEventPage() {
         },
     });
 
-    // Initialize form data with admin user info on component mount
     useEffect(() => {
-        const initializeFormData = async () => {
-            try {
-                const adminUser = getAdminUser();
-                if (adminUser) {
-                    setFormData((prev) => ({
-                        ...prev,
-                        admin_id: adminUser.id,
-                        contact_email: adminUser.email,
-                        organizer_info: {
-                            ...prev.organizer_info,
-                            organizer_email: adminUser.email,
-                            organizer_name: adminUser.username || "",
-                        },
-                    }));
-                }
-                setAuthenticated(true);
-            } catch (error) {
-                console.error("Error initializing form data:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+        const admin = getAdminUser();
+        if (!admin) {
+            navigate("/admin");
+            return;
+        }
+        setAuthenticated(true);
+        setFormData((prev) => ({
+            ...prev,
+            admin_id: admin.id,
+            organizer_info: {
+                ...prev.organizer_info,
+                organizer_name: prev.organizer_info.organizer_name || admin.name || "",
+                organizer_email: prev.organizer_info.organizer_email || admin.email || "",
+            },
+        }));
+        setLoading(false);
+    }, [navigate]);
 
-        initializeFormData();
-    }, []);
-
-    const updateField = (
-        field: keyof EventFormData,
-        value: string | number | File | TicketType[] | Coupon[] | any,
-    ) => {
+    const updateField = (field: keyof EventFormData, value: unknown) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
     };
 
     const updateNestedField = (
-        parentField: keyof EventFormData,
+        parentField: "social_links" | "venue_details" | "organizer_info",
         childField: string,
-        value: string | number,
+        value: string,
     ) => {
         setFormData((prev) => ({
             ...prev,
             [parentField]: {
-                ...(prev[parentField] as any),
+                ...prev[parentField],
                 [childField]: value,
             },
         }));
@@ -176,11 +176,10 @@ export default function CreateEventPage() {
     const addTicketType = () => {
         setFormData((prev) => ({
             ...prev,
-            ticket_types: [...prev.ticket_types, {
-                name: "",
-                price: 0,
-                available_tickets: 50,
-            }],
+            ticket_types: [
+                ...prev.ticket_types,
+                { name: "", price: 0, available_tickets: 50 },
+            ],
         }));
     };
 
@@ -191,8 +190,8 @@ export default function CreateEventPage() {
     ) => {
         setFormData((prev) => ({
             ...prev,
-            ticket_types: prev.ticket_types.map((ticket, i) =>
-                i === index ? { ...ticket, [field]: value } : ticket
+            ticket_types: prev.ticket_types.map((t, i) =>
+                i === index ? { ...t, [field]: value } : t,
             ),
         }));
     };
@@ -207,14 +206,18 @@ export default function CreateEventPage() {
     const addCoupon = () => {
         setFormData((prev) => ({
             ...prev,
-            coupons: [...prev.coupons, {
-                code: "",
-                discount_percentage: 10,
-                valid_from: new Date().toISOString().slice(0, 16),
-                valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-                    .toISOString().slice(0, 16),
-                usage_limit: 100,
-            }],
+            coupons: [
+                ...prev.coupons,
+                {
+                    code: "",
+                    discount_percentage: 10,
+                    valid_from: new Date().toISOString().slice(0, 16),
+                    valid_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+                        .toISOString()
+                        .slice(0, 16),
+                    usage_limit: 100,
+                },
+            ],
         }));
     };
 
@@ -225,8 +228,8 @@ export default function CreateEventPage() {
     ) => {
         setFormData((prev) => ({
             ...prev,
-            coupons: prev.coupons.map((coupon, i) =>
-                i === index ? { ...coupon, [field]: value } : coupon
+            coupons: prev.coupons.map((c, i) =>
+                i === index ? { ...c, [field]: value } : c,
             ),
         }));
     };
@@ -238,38 +241,81 @@ export default function CreateEventPage() {
         }));
     };
 
-    const handleFileChange = (
-        field: "banner_file" | "icon_file",
-        file: File | null,
-    ) => {
-        if (file) {
-            setFormData((prev) => ({
-                ...prev,
-                [field]: file,
-            }));
+    const validateStep = (targetStep: number): string | null => {
+        if (targetStep === 1) {
+            if (formData.title.trim().length < 2) {
+                return "Event title must be at least 2 characters.";
+            }
+            if (formData.description.trim().length < 10) {
+                return "Description must be at least 10 characters.";
+            }
+            if (!formData.start_time || !formData.end_time) {
+                return "Start and end times are required.";
+            }
+            if (new Date(formData.end_time) <= new Date(formData.start_time)) {
+                return "End time must be after start time.";
+            }
         }
+        if (targetStep === 2) {
+            if (formData.location.trim().length < 2) {
+                return "Location is required (e.g. city, hall, or Online).";
+            }
+        }
+        if (targetStep === 3) {
+            if (formData.ticket_types.length === 0) {
+                return "Add at least one ticket tier.";
+            }
+            for (const t of formData.ticket_types) {
+                if (!t.name.trim()) {
+                    return "Every ticket tier needs a name.";
+                }
+                if (Number(t.available_tickets) < 1) {
+                    return "Every ticket tier must have at least 1 ticket available.";
+                }
+            }
+        }
+        return null;
+    };
+
+    const handleNext = () => {
+        const msg = validateStep(step);
+        if (msg) {
+            setError(msg);
+            return;
+        }
+        setError("");
+        setStep((s) => Math.min(4, s + 1));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        for (const s of [1, 2, 3]) {
+            const msg = validateStep(s);
+            if (msg) {
+                setError(msg);
+                setStep(s);
+                return;
+            }
+        }
+
         setSubmitLoading(true);
         setError("");
         setSuccess("");
 
         try {
-            // Transform nested objects to flat fields matching the DTO structure
-            const {
-                banner_file,
-                icon_file,
-                social_links,
-                venue_details,
-                organizer_info,
-                ...baseFormData
-            } = formData;
+            const totalQty = formData.ticket_types.reduce(
+                (sum, t) => sum + Number(t.available_tickets || 0),
+                0,
+            );
+            const capacity = totalQty > 0 ? totalQty : formData.total_seats;
 
-            // Convert datetime-local to ISO format and flatten nested objects
+            const { social_links, venue_details, organizer_info, ...baseFormData } =
+                formData;
+
             const submitData = {
                 ...baseFormData,
+                total_seats: capacity,
+                available_seats: capacity,
                 start_time: new Date(formData.start_time).toISOString(),
                 end_time: new Date(formData.end_time).toISOString(),
                 booking_start_time: formData.booking_start_time
@@ -278,1131 +324,670 @@ export default function CreateEventPage() {
                 booking_end_time: formData.booking_end_time
                     ? new Date(formData.booking_end_time).toISOString()
                     : new Date(formData.start_time).toISOString(),
-                // Send tags as array for better backend compatibility with TEXT[] database field
-                tags: formData.tags.split(",").map((tag) => tag.trim()).filter(
-                    (tag) => tag,
-                ),
-                // Flatten social links
-                website_url: social_links?.website || "",
-                facebook_url: social_links?.facebook || "",
-                twitter_url: social_links?.twitter || "",
-                instagram_url: social_links?.instagram || "",
-                linkedin_url: social_links?.linkedin || "",
-                // Flatten venue details
-                venue_name: venue_details?.venue_name || "",
-                address_line1: venue_details?.address_line1 || "",
-                address_line2: venue_details?.address_line2 || "",
-                city: venue_details?.city || "",
-                state: venue_details?.state || "",
-                postal_code: venue_details?.postal_code || "",
-                country: venue_details?.country || "",
-                // Flatten organizer info
-                organizer_name: organizer_info?.organizer_name || "",
-                organizer_email: organizer_info?.organizer_email || "",
-                organizer_phone: organizer_info?.organizer_phone || "",
-                organization: organizer_info?.organization || "",
-                // Handle file uploads as URLs (placeholder for now)
-                banner_url: banner_file
-                    ? "https://placeholder.com/banner.jpg"
-                    : (formData.banner_url || ""),
-                icon_url: icon_file
-                    ? "https://placeholder.com/icon.jpg"
-                    : (formData.icon_url || ""),
+                tags: formData.tags
+                    .split(",")
+                    .map((tag) => tag.trim())
+                    .filter(Boolean),
+                website_url: social_links.website || "",
+                twitter_url: social_links.twitter || "",
+                linkedin_url: social_links.linkedin || "",
+                venue_name: venue_details.venue_name || formData.location,
+                address_line1: venue_details.address_line1 || "",
+                address_line2: venue_details.address_line2 || "",
+                city: venue_details.city || "",
+                state: venue_details.state || "",
+                postal_code: venue_details.postal_code || "",
+                country: venue_details.country || "",
+                organizer_name: organizer_info.organizer_name || "",
+                organizer_email: organizer_info.organizer_email || "",
+                organizer_phone: organizer_info.organizer_phone || "",
+                organization: organizer_info.organization || "",
+                banner_url: formData.banner_url?.trim() || "",
+                coupons: formData.coupons.map((c) => ({
+                    ...c,
+                    valid_from: new Date(c.valid_from).toISOString(),
+                    valid_until: new Date(c.valid_until).toISOString(),
+                })),
             };
-
-            // Debug logging to see what data is being sent
-            console.log("Organizer info from form:", organizer_info);
-            console.log("Submit data organizer fields:", {
-                organizer_name: submitData.organizer_name,
-                organizer_email: submitData.organizer_email,
-                organizer_phone: submitData.organizer_phone,
-                organization: submitData.organization,
-            });
 
             const response = await api.post("/events/create", submitData);
-
             if (response.data) {
-                setSuccess("Event created successfully!");
-                // Reset form or redirect
-                setTimeout(() => {
-                    navigate("/admin");
-                }, 2000);
+                setSuccess("Event created. Redirecting to Admin Console.");
+                setTimeout(() => navigate("/admin"), 1200);
             }
-        } catch (error: unknown) {
-            console.error("Event creation failed:", error);
-            const axiosError = error as {
-                response?: { data?: { message?: string; error?: string } };
+        } catch (err: unknown) {
+            const axiosError = err as {
+                response?: { data?: { message?: string; error?: string; err?: string } };
             };
-            const errorMessage = axiosError.response?.data?.message ||
+            const errorMessage =
+                axiosError.response?.data?.message ||
                 axiosError.response?.data?.error ||
-                "Failed to create event. Please try again.";
+                axiosError.response?.data?.err ||
+                "Failed to create event. Check all fields and try again.";
             setError(errorMessage);
         } finally {
             setSubmitLoading(false);
         }
     };
 
-    if (loading) {
+    if (loading || !authenticated) {
         return (
             <Layout>
-                <div className="flex justify-center items-center min-h-screen">
-                    <div className="border-b-2 border-blue-600 rounded-full w-8 h-8 animate-spin">
-                    </div>
+                <div className="flex justify-center items-center bg-[#faf8f5] min-h-screen">
+                    <div className="border-[#1b4332] border-b-2 rounded-full w-8 h-8 animate-spin" />
                 </div>
             </Layout>
         );
     }
 
-    if (!authenticated) {
-        return null;
-    }
+    const inputClass =
+        "w-full rounded-xl border border-[#d6cfc4] bg-white px-4 py-2.5 text-sm text-stone-900 focus:border-[#1b4332] focus:outline-none";
+    const labelClass = "block mb-1.5 font-medium text-stone-700 text-xs";
 
     return (
         <Layout>
-            <div className="bg-gray-50 min-h-screen">
-                <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-6xl">
-                    <div className="mb-8">
-                        <div className="flex justify-between items-center">
-                            <h1 className="font-bold text-gray-900 text-3xl">
-                                Create New Event
-                            </h1>
-                            <button
-                                onClick={() => navigate("/admin")}
-                                className="btn-secondary"
+            <div className="bg-[#faf8f5] min-h-screen py-10">
+                <div className="mx-auto px-4 max-w-4xl">
+                    {/* Header */}
+                    <div className="flex flex-wrap justify-between items-end gap-4 mb-8">
+                        <div>
+                            <Link
+                                to="/admin"
+                                className="inline-block mb-2 font-mono text-[#1b4332] text-xs hover:underline"
                             >
-                                Back to Dashboard
-                            </button>
+                                Back to Admin Console
+                            </Link>
+                            <h1 className="font-display font-bold text-stone-900 text-3xl">
+                                Create a new event
+                            </h1>
+                            <p className="mt-1 text-stone-600 text-sm">
+                                Complete the four steps below to publish your event and ticket tiers.
+                            </p>
                         </div>
-                        <p className="mt-2 text-gray-600">
-                            Create a comprehensive event with all details,
-                            ticket types, and promotional coupons.
-                        </p>
+                        <span className="bg-[#f3efea] px-3 py-1.5 border border-[#e7e2da] rounded-full font-mono text-stone-700 text-xs">
+                            Step {step} of {STEPS.length}
+                        </span>
+                    </div>
+
+                    {/* Multi-Step Stepper */}
+                    <div className="gap-3 grid grid-cols-2 md:grid-cols-4 mb-8">
+                        {STEPS.map((s) => {
+                            const active = step === s.id;
+                            const done = step > s.id;
+                            return (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => {
+                                        if (s.id < step || !validateStep(step)) {
+                                            setError("");
+                                            setStep(s.id);
+                                        }
+                                    }}
+                                    className={`text-left p-3.5 rounded-2xl border transition ${
+                                        active
+                                            ? "bg-[#143326] border-[#143326] text-[#faf8f5] shadow-sm"
+                                            : done
+                                            ? "bg-emerald-50 border-emerald-200 text-[#1b4332]"
+                                            : "bg-white border-[#e7e2da] text-stone-600 hover:border-stone-300"
+                                    }`}
+                                >
+                                    <div className="font-mono text-[10px] uppercase tracking-widest opacity-80">
+                                        {done ? `Done 0${s.id}` : `Step 0${s.id}`}
+                                    </div>
+                                    <div className="mt-1 font-display font-bold text-sm">
+                                        {s.title}
+                                    </div>
+                                    <div className="mt-0.5 text-[11px] opacity-75 truncate">
+                                        {s.subtitle}
+                                    </div>
+                                </button>
+                            );
+                        })}
                     </div>
 
                     {error && (
-                        <div className="bg-red-50 mb-4 p-4 border border-red-200 rounded text-red-700">
+                        <div className="bg-rose-50 mb-6 p-4 border border-rose-200 rounded-xl text-rose-800 text-sm">
                             {error}
                         </div>
                     )}
-
                     {success && (
-                        <div className="bg-green-50 mb-4 p-4 border border-green-200 rounded text-green-700">
+                        <div className="bg-emerald-50 mb-6 p-4 border border-emerald-200 rounded-xl text-emerald-900 text-sm">
                             {success}
                         </div>
                     )}
 
-                    <form onSubmit={handleSubmit} className="space-y-8">
-                        {/* Basic Event Information */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Basic Information
-                            </h2>
+                    <form onSubmit={handleSubmit} className="card space-y-6">
+                        {/* Step 1: Event details */}
+                        {step === 1 && (
+                            <div className="space-y-5">
+                                <div>
+                                    <h2 className="font-display font-bold text-stone-900 text-xl">
+                                        Event details
+                                    </h2>
+                                    <p className="text-stone-500 text-xs">
+                                        Core information shown on the public event listing.
+                                    </p>
+                                </div>
 
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Event Title *
-                                    </label>
+                                <div>
+                                    <label className={labelClass}>Event title *</label>
                                     <input
                                         type="text"
-                                        value={formData.title}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "title",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
                                         required
+                                        value={formData.title}
+                                        onChange={(e) => updateField("title", e.target.value)}
+                                        placeholder="Annual Design & Engineering Summit"
+                                        className={inputClass}
                                     />
                                 </div>
 
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Description *
-                                    </label>
+                                <div>
+                                    <label className={labelClass}>Description *</label>
                                     <textarea
-                                        value={formData.description}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "description",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
                                         rows={4}
                                         required
+                                        value={formData.description}
+                                        onChange={(e) => updateField("description", e.target.value)}
+                                        placeholder="Describe the agenda, speakers, and who should attend."
+                                        className={inputClass}
                                     />
                                 </div>
 
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Event Type *
-                                    </label>
-                                    <select
-                                        value={formData.event_type}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "event_type",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    >
-                                        <option value="CONFERENCE">
-                                            Conference
-                                        </option>
-                                        <option value="WORKSHOP">
-                                            Workshop
-                                        </option>
-                                        <option value="SEMINAR">Seminar</option>
-                                        <option value="MEETUP">Meetup</option>
-                                        <option value="FESTIVAL">
-                                            Festival
-                                        </option>
-                                        <option value="CONCERT">Concert</option>
-                                        <option value="EXHIBITION">
-                                            Exhibition
-                                        </option>
-                                        <option value="OTHER">Other</option>
-                                    </select>
+                                <div className="gap-4 grid md:grid-cols-2">
+                                    <div>
+                                        <label className={labelClass}>Event type</label>
+                                        <select
+                                            value={formData.event_type}
+                                            onChange={(e) => updateField("event_type", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="CONFERENCE">Conference</option>
+                                            <option value="WORKSHOP">Workshop</option>
+                                            <option value="SEMINAR">Seminar</option>
+                                            <option value="MEETUP">Meetup</option>
+                                            <option value="FESTIVAL">Festival</option>
+                                            <option value="CONCERT">Concert</option>
+                                            <option value="EXHIBITION">Exhibition</option>
+                                            <option value="OTHER">Other</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Category</label>
+                                        <select
+                                            value={formData.category}
+                                            onChange={(e) => updateField("category", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="TECHNOLOGY">Technology</option>
+                                            <option value="BUSINESS">Business</option>
+                                            <option value="EDUCATION">Education</option>
+                                            <option value="ARTS">Arts</option>
+                                            <option value="NETWORKING">Networking</option>
+                                            <option value="ENTERTAINMENT">Entertainment</option>
+                                            <option value="SPORTS">Sports</option>
+                                            <option value="HEALTH">Health</option>
+                                            <option value="OTHER">Other</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="gap-4 grid md:grid-cols-2">
+                                    <div>
+                                        <label className={labelClass}>Start date and time *</label>
+                                        <input
+                                            type="datetime-local"
+                                            required
+                                            value={formData.start_time}
+                                            onChange={(e) => updateField("start_time", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>End date and time *</label>
+                                        <input
+                                            type="datetime-local"
+                                            required
+                                            value={formData.end_time}
+                                            onChange={(e) => updateField("end_time", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </div>
                                 </div>
 
                                 <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Category *
-                                    </label>
-                                    <select
-                                        value={formData.category}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "category",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    >
-                                        <option value="TECHNOLOGY">
-                                            Technology
-                                        </option>
-                                        <option value="BUSINESS">
-                                            Business
-                                        </option>
-                                        <option value="EDUCATION">
-                                            Education
-                                        </option>
-                                        <option value="HEALTH">Health</option>
-                                        <option value="ARTS">
-                                            Arts & Culture
-                                        </option>
-                                        <option value="SPORTS">Sports</option>
-                                        <option value="ENTERTAINMENT">
-                                            Entertainment
-                                        </option>
-                                        <option value="NETWORKING">
-                                            Networking
-                                        </option>
-                                        <option value="OTHER">Other</option>
-                                    </select>
-                                </div>
-
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Tags (comma-separated)
-                                    </label>
+                                    <label className={labelClass}>Tags (comma separated)</label>
                                     <input
                                         type="text"
                                         value={formData.tags}
-                                        onChange={(e) =>
-                                            updateField("tags", e.target.value)}
-                                        placeholder="e.g., AI, Machine Learning, Tech Conference"
-                                        className="w-full input-field"
+                                        onChange={(e) => updateField("tags", e.target.value)}
+                                        placeholder="ai, design, campus, workshop"
+                                        className={inputClass}
                                     />
                                 </div>
                             </div>
-                        </div>
+                        )}
 
-                        {/* Date & Time Information */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Date & Time
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
+                        {/* Step 2: Venue and cover */}
+                        {step === 2 && (
+                            <div className="space-y-5">
                                 <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Start Time *
-                                    </label>
-                                    <input
-                                        type="datetime-local"
-                                        value={formData.start_time}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "start_time",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        End Time *
-                                    </label>
-                                    <input
-                                        type="datetime-local"
-                                        value={formData.end_time}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "end_time",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Booking Opens
-                                    </label>
-                                    <input
-                                        type="datetime-local"
-                                        value={formData.booking_start_time}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "booking_start_time",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Booking Closes
-                                    </label>
-                                    <input
-                                        type="datetime-local"
-                                        value={formData.booking_end_time}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "booking_end_time",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Media & Branding */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Media & Branding
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Event Banner
-                                    </label>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) =>
-                                            handleFileChange(
-                                                "banner_file",
-                                                e.target.files?.[0] || null,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                    <p className="mt-1 text-gray-500 text-sm">
-                                        Recommended size: 1200x600px (JPG, PNG)
+                                    <h2 className="font-display font-bold text-stone-900 text-xl">
+                                        Venue and cover artwork
+                                    </h2>
+                                    <p className="text-stone-500 text-xs">
+                                        If you leave the cover URL blank, Everato assigns a clean default cover.
                                     </p>
                                 </div>
 
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Event Icon/Logo
-                                    </label>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) =>
-                                            handleFileChange(
-                                                "icon_file",
-                                                e.target.files?.[0] || null,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                    <p className="mt-1 text-gray-500 text-sm">
-                                        Recommended size: 300x300px (JPG, PNG)
-                                    </p>
+                                <div className="gap-4 grid md:grid-cols-2">
+                                    <div>
+                                        <label className={labelClass}>Primary location *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={formData.location}
+                                            onChange={(e) => updateField("location", e.target.value)}
+                                            placeholder="Bengaluru or Online"
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Venue name</label>
+                                        <input
+                                            type="text"
+                                            value={formData.venue_details.venue_name}
+                                            onChange={(e) =>
+                                                updateNestedField("venue_details", "venue_name", e.target.value)
+                                            }
+                                            placeholder="Main Auditorium"
+                                            className={inputClass}
+                                        />
+                                    </div>
                                 </div>
 
                                 <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Banner URL (alternative)
-                                    </label>
+                                    <label className={labelClass}>Street address</label>
+                                    <input
+                                        type="text"
+                                        value={formData.venue_details.address_line1}
+                                        onChange={(e) =>
+                                            updateNestedField("venue_details", "address_line1", e.target.value)
+                                        }
+                                        placeholder="123 MG Road"
+                                        className={inputClass}
+                                    />
+                                </div>
+
+                                <div className="gap-4 grid md:grid-cols-3">
+                                    <div>
+                                        <label className={labelClass}>City</label>
+                                        <input
+                                            type="text"
+                                            value={formData.venue_details.city}
+                                            onChange={(e) =>
+                                                updateNestedField("venue_details", "city", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>State</label>
+                                        <input
+                                            type="text"
+                                            value={formData.venue_details.state}
+                                            onChange={(e) =>
+                                                updateNestedField("venue_details", "state", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Country</label>
+                                        <input
+                                            type="text"
+                                            value={formData.venue_details.country}
+                                            onChange={(e) =>
+                                                updateNestedField("venue_details", "country", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className={labelClass}>Cover image URL (optional)</label>
                                     <input
                                         type="url"
                                         value={formData.banner_url || ""}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "banner_url",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://example.com/banner.jpg"
-                                        className="w-full input-field"
+                                        onChange={(e) => updateField("banner_url", e.target.value)}
+                                        placeholder="https://images.unsplash.com/..."
+                                        className={inputClass}
                                     />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Icon URL (alternative)
-                                    </label>
-                                    <input
-                                        type="url"
-                                        value={formData.icon_url || ""}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "icon_url",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://example.com/icon.jpg"
-                                        className="w-full input-field"
-                                    />
+                                    <div className="mt-3 border border-[#e7e2da] rounded-xl overflow-hidden max-h-48">
+                                        <img
+                                            src={resolveEventBanner(formData.banner_url, formData.title)}
+                                            onError={(e) => {
+                                                e.currentTarget.src = getFallbackBannerDataUrl(formData.title);
+                                            }}
+                                            alt="Cover preview"
+                                            className="w-full h-44 object-cover"
+                                        />
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        )}
 
-                        {/* Venue Information */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Venue Information
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Venue Name *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details
-                                            .venue_name}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "venue_name",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
+                        {/* Step 3: Tickets and promos */}
+                        {step === 3 && (
+                            <div className="space-y-6">
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <h2 className="font-display font-bold text-stone-900 text-xl">
+                                            Ticket tiers and promo codes
+                                        </h2>
+                                        <p className="text-stone-500 text-xs">
+                                            Set price to 0 for free registrations.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={addTicketType}
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs btn-secondary"
+                                    >
+                                        <Plus className="w-3.5 h-3.5" />
+                                        <span>Add tier</span>
+                                    </button>
                                 </div>
 
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Address Line 1 *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details
-                                            .address_line1}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "address_line1",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
+                                <div className="space-y-3">
+                                    {formData.ticket_types.map((ticket, index) => (
+                                        <div
+                                            key={index}
+                                            className="gap-3 grid md:grid-cols-12 items-end bg-[#faf8f5] p-4 border border-[#e7e2da] rounded-xl"
+                                        >
+                                            <div className="md:col-span-5">
+                                                <label className={labelClass}>Tier name *</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={ticket.name}
+                                                    onChange={(e) =>
+                                                        updateTicketType(index, "name", e.target.value)
+                                                    }
+                                                    placeholder="Student Pass"
+                                                    className={inputClass}
+                                                />
+                                            </div>
+                                            <div className="md:col-span-3">
+                                                <label className={labelClass}>Price ($)</label>
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    step="0.01"
+                                                    value={ticket.price}
+                                                    onChange={(e) =>
+                                                        updateTicketType(
+                                                            index,
+                                                            "price",
+                                                            parseFloat(e.target.value) || 0,
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                />
+                                            </div>
+                                            <div className="md:col-span-3">
+                                                <label className={labelClass}>Quantity</label>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    value={ticket.available_tickets}
+                                                    onChange={(e) =>
+                                                        updateTicketType(
+                                                            index,
+                                                            "available_tickets",
+                                                            parseInt(e.target.value, 10) || 1,
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                />
+                                            </div>
+                                            <div className="md:col-span-1">
+                                                {formData.ticket_types.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeTicketType(index)}
+                                                        className="hover:bg-rose-50 px-2.5 py-2.5 rounded-lg text-rose-700 text-xs"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
 
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Address Line 2
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details
-                                            .address_line2 || ""}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "address_line2",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        City *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details.city}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "city",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        State/Province *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details.state}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "state",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Postal Code *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details
-                                            .postal_code}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "postal_code",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Country *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.venue_details.country}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "venue_details",
-                                                "country",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div className="md:col-span-2">
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Full Location Description
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.location}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "location",
-                                                e.target.value,
-                                            )}
-                                        placeholder="e.g., Grand Ballroom, Silicon Valley Convention Center"
-                                        className="w-full input-field"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Capacity & Booking Settings */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Capacity & Booking Settings
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-3">
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Total Seats *
-                                    </label>
+                                <div className="max-w-xs">
+                                    <label className={labelClass}>Max tickets per user</label>
                                     <input
                                         type="number"
-                                        value={formData.total_seats}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "total_seats",
-                                                parseInt(e.target.value),
-                                            )}
-                                        className="w-full input-field"
-                                        min="1"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Available Seats *
-                                    </label>
-                                    <input
-                                        type="number"
-                                        value={formData.available_seats}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "available_seats",
-                                                parseInt(e.target.value),
-                                            )}
-                                        className="w-full input-field"
-                                        min="1"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Max Tickets Per User
-                                    </label>
-                                    <input
-                                        type="number"
+                                        min={1}
+                                        max={100}
                                         value={formData.max_tickets_per_user}
                                         onChange={(e) =>
                                             updateField(
                                                 "max_tickets_per_user",
-                                                parseInt(e.target.value),
-                                            )}
-                                        className="w-full input-field"
-                                        min="1"
+                                                parseInt(e.target.value, 10) || 1,
+                                            )
+                                        }
+                                        className={inputClass}
                                     />
                                 </div>
-                            </div>
-                        </div>
 
-                        {/* Ticket Types */}
-                        <div className="card">
-                            <div className="flex justify-between items-center mb-4">
-                                <h2 className="font-semibold text-gray-900 text-xl">
-                                    Ticket Types
-                                </h2>
-                                <button
-                                    type="button"
-                                    onClick={addTicketType}
-                                    className="text-blue-600 hover:text-blue-800 text-sm"
-                                >
-                                    + Add Ticket Type
-                                </button>
-                            </div>
-
-                            {formData.ticket_types.map((ticket, index) => (
-                                <div
-                                    key={index}
-                                    className="bg-gray-50 mb-4 p-4 rounded-lg"
-                                >
-                                    {formData.ticket_types.length > 1 && (
-                                        <div className="flex justify-end mb-3">
+                                <div className="pt-4 border-[#e7e2da] border-t">
+                                    <div className="flex justify-between items-center mb-3">
+                                        <h3 className="font-semibold text-stone-800 text-sm">
+                                            Promo coupons (optional)
+                                        </h3>
+                                        <button
+                                            type="button"
+                                            onClick={addCoupon}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs btn-secondary"
+                                        >
+                                            <Plus className="w-3.5 h-3.5" />
+                                            <span>Add coupon</span>
+                                        </button>
+                                    </div>
+                                    {formData.coupons.map((coupon, index) => (
+                                        <div
+                                            key={index}
+                                            className="gap-3 grid md:grid-cols-4 items-end bg-[#faf8f5] mb-2 p-3 border border-[#e7e2da] rounded-xl"
+                                        >
+                                            <div>
+                                                <label className={labelClass}>Code</label>
+                                                <input
+                                                    type="text"
+                                                    value={coupon.code}
+                                                    onChange={(e) =>
+                                                        updateCoupon(index, "code", e.target.value.toUpperCase())
+                                                    }
+                                                    placeholder="WELCOME20"
+                                                    className={inputClass}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className={labelClass}>Discount %</label>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={100}
+                                                    value={coupon.discount_percentage}
+                                                    onChange={(e) =>
+                                                        updateCoupon(
+                                                            index,
+                                                            "discount_percentage",
+                                                            parseInt(e.target.value, 10) || 10,
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className={labelClass}>Usage limit</label>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    value={coupon.usage_limit}
+                                                    onChange={(e) =>
+                                                        updateCoupon(
+                                                            index,
+                                                            "usage_limit",
+                                                            parseInt(e.target.value, 10) || 1,
+                                                        )
+                                                    }
+                                                    className={inputClass}
+                                                />
+                                            </div>
                                             <button
                                                 type="button"
-                                                onClick={() =>
-                                                    removeTicketType(index)}
-                                                className="text-red-600 hover:text-red-800 text-sm"
+                                                onClick={() => removeCoupon(index)}
+                                                className="px-3 py-2.5 text-rose-700 text-xs"
                                             >
                                                 Remove
                                             </button>
                                         </div>
-                                    )}
-                                    <div className="gap-4 grid grid-cols-1 md:grid-cols-3">
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Ticket Name
-                                            </label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g., General Admission"
-                                                value={ticket.name}
-                                                onChange={(e) =>
-                                                    updateTicketType(
-                                                        index,
-                                                        "name",
-                                                        e.target.value,
-                                                    )}
-                                                className="w-full input-field"
-                                                required
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Price ($)
-                                            </label>
-                                            <input
-                                                type="number"
-                                                placeholder="0.00"
-                                                value={ticket.price}
-                                                onChange={(e) =>
-                                                    updateTicketType(
-                                                        index,
-                                                        "price",
-                                                        parseFloat(
-                                                            e.target.value,
-                                                        ),
-                                                    )}
-                                                className="w-full input-field"
-                                                min="0"
-                                                step="0.01"
-                                                required
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Available Tickets
-                                            </label>
-                                            <input
-                                                type="number"
-                                                placeholder="50"
-                                                value={ticket.available_tickets}
-                                                onChange={(e) =>
-                                                    updateTicketType(
-                                                        index,
-                                                        "available_tickets",
-                                                        parseInt(
-                                                            e.target.value,
-                                                        ),
-                                                    )}
-                                                className="w-full input-field"
-                                                min="1"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
-
-                        {/* Coupons */}
-                        <div className="card">
-                            <div className="flex justify-between items-center mb-4">
-                                <h2 className="font-semibold text-gray-900 text-xl">
-                                    Promotional Coupons
-                                </h2>
-                                <button
-                                    type="button"
-                                    onClick={addCoupon}
-                                    className="text-blue-600 hover:text-blue-800 text-sm"
-                                >
-                                    + Add Coupon
-                                </button>
                             </div>
+                        )}
 
-                            {formData.coupons.map((coupon, index) => (
-                                <div
-                                    key={index}
-                                    className="bg-gray-50 mb-4 p-4 rounded-lg"
-                                >
-                                    <div className="flex justify-end mb-3">
-                                        <button
-                                            type="button"
-                                            onClick={() => removeCoupon(index)}
-                                            className="text-red-600 hover:text-red-800 text-sm"
+                        {/* Step 4: Organizer and review */}
+                        {step === 4 && (
+                            <div className="space-y-6">
+                                <div>
+                                    <h2 className="font-display font-bold text-stone-900 text-xl">
+                                        Organizer details and review
+                                    </h2>
+                                    <p className="text-stone-500 text-xs">
+                                        Confirm contact details and review your event summary before publishing.
+                                    </p>
+                                </div>
+
+                                <div className="gap-4 grid md:grid-cols-2">
+                                    <div>
+                                        <label className={labelClass}>Organizer name</label>
+                                        <input
+                                            type="text"
+                                            value={formData.organizer_info.organizer_name}
+                                            onChange={(e) =>
+                                                updateNestedField("organizer_info", "organizer_name", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Organizer email</label>
+                                        <input
+                                            type="email"
+                                            value={formData.organizer_info.organizer_email}
+                                            onChange={(e) =>
+                                                updateNestedField("organizer_info", "organizer_email", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Organization</label>
+                                        <input
+                                            type="text"
+                                            value={formData.organizer_info.organization}
+                                            onChange={(e) =>
+                                                updateNestedField("organizer_info", "organization", e.target.value)
+                                            }
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className={labelClass}>Initial status</label>
+                                        <select
+                                            value={formData.status}
+                                            onChange={(e) => updateField("status", e.target.value)}
+                                            className={inputClass}
                                         >
-                                            Remove
-                                        </button>
-                                    </div>
-
-                                    <div className="gap-4 grid grid-cols-1 md:grid-cols-2 mb-3">
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Coupon Code
-                                            </label>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g., EARLYBIRD2025"
-                                                value={coupon.code}
-                                                onChange={(e) =>
-                                                    updateCoupon(
-                                                        index,
-                                                        "code",
-                                                        e.target.value
-                                                            .toUpperCase(),
-                                                    )}
-                                                className="w-full input-field"
-                                                required
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Discount (%)
-                                            </label>
-                                            <input
-                                                type="number"
-                                                placeholder="10"
-                                                value={coupon
-                                                    .discount_percentage}
-                                                onChange={(e) =>
-                                                    updateCoupon(
-                                                        index,
-                                                        "discount_percentage",
-                                                        parseFloat(
-                                                            e.target.value,
-                                                        ),
-                                                    )}
-                                                className="w-full input-field"
-                                                min="1"
-                                                max="100"
-                                                step="0.1"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="gap-4 grid grid-cols-1 md:grid-cols-3">
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Valid From
-                                            </label>
-                                            <input
-                                                type="datetime-local"
-                                                value={coupon.valid_from}
-                                                onChange={(e) =>
-                                                    updateCoupon(
-                                                        index,
-                                                        "valid_from",
-                                                        e.target.value,
-                                                    )}
-                                                className="w-full input-field"
-                                                required
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Valid Until
-                                            </label>
-                                            <input
-                                                type="datetime-local"
-                                                value={coupon.valid_until}
-                                                onChange={(e) =>
-                                                    updateCoupon(
-                                                        index,
-                                                        "valid_until",
-                                                        e.target.value,
-                                                    )}
-                                                className="w-full input-field"
-                                                required
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block mb-1 font-medium text-gray-600 text-xs">
-                                                Usage Limit
-                                            </label>
-                                            <input
-                                                type="number"
-                                                placeholder="100"
-                                                value={coupon.usage_limit}
-                                                onChange={(e) =>
-                                                    updateCoupon(
-                                                        index,
-                                                        "usage_limit",
-                                                        parseInt(
-                                                            e.target.value,
-                                                        ),
-                                                    )}
-                                                className="w-full input-field"
-                                                min="1"
-                                                required
-                                            />
-                                        </div>
+                                            <option value="CREATED">Draft (Created)</option>
+                                            <option value="STARTED">Published (Live)</option>
+                                        </select>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-
-                        {/* Organizer Information */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Organizer Information
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Organizer Name *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.organizer_info
-                                            .organizer_name}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "organizer_info",
-                                                "organizer_name",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
 
                                 <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Organization
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={formData.organizer_info
-                                            .organization}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "organizer_info",
-                                                "organization",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Organizer Email *
-                                    </label>
-                                    <input
-                                        type="email"
-                                        value={formData.organizer_info
-                                            .organizer_email}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "organizer_info",
-                                                "organizer_email",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Organizer Phone
-                                    </label>
-                                    <input
-                                        type="tel"
-                                        value={formData.organizer_info
-                                            .organizer_phone}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "organizer_info",
-                                                "organizer_phone",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Contact & Social Links */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Contact & Social Links
-                            </h2>
-
-                            <div className="gap-6 grid grid-cols-1 md:grid-cols-2">
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Contact Email
-                                    </label>
-                                    <input
-                                        type="email"
-                                        value={formData.contact_email}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "contact_email",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Contact Phone
-                                    </label>
-                                    <input
-                                        type="tel"
-                                        value={formData.contact_phone}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "contact_phone",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Website
-                                    </label>
-                                    <input
-                                        type="url"
-                                        value={formData.social_links.website ||
-                                            ""}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "social_links",
-                                                "website",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://example.com"
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Facebook
-                                    </label>
-                                    <input
-                                        type="url"
-                                        value={formData.social_links.facebook ||
-                                            ""}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "social_links",
-                                                "facebook",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://facebook.com/page"
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Twitter
-                                    </label>
-                                    <input
-                                        type="url"
-                                        value={formData.social_links.twitter ||
-                                            ""}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "social_links",
-                                                "twitter",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://twitter.com/handle"
-                                        className="w-full input-field"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        LinkedIn
-                                    </label>
-                                    <input
-                                        type="url"
-                                        value={formData.social_links.linkedin ||
-                                            ""}
-                                        onChange={(e) =>
-                                            updateNestedField(
-                                                "social_links",
-                                                "linkedin",
-                                                e.target.value,
-                                            )}
-                                        placeholder="https://linkedin.com/company/name"
-                                        className="w-full input-field"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Policies & Terms */}
-                        <div className="card">
-                            <h2 className="mb-4 font-semibold text-gray-900 text-xl">
-                                Policies & Terms
-                            </h2>
-
-                            <div className="space-y-4">
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Refund Policy
-                                    </label>
+                                    <label className={labelClass}>Refund policy</label>
                                     <textarea
+                                        rows={2}
                                         value={formData.refund_policy}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "refund_policy",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        rows={3}
-                                        placeholder="Describe your refund policy..."
+                                        onChange={(e) => updateField("refund_policy", e.target.value)}
+                                        className={inputClass}
                                     />
                                 </div>
 
-                                <div>
-                                    <label className="block mb-2 font-medium text-gray-700 text-sm">
-                                        Terms and Conditions
-                                    </label>
-                                    <textarea
-                                        value={formData.terms_and_conditions}
-                                        onChange={(e) =>
-                                            updateField(
-                                                "terms_and_conditions",
-                                                e.target.value,
-                                            )}
-                                        className="w-full input-field"
-                                        rows={4}
-                                        placeholder="Enter terms and conditions..."
-                                    />
+                                <div className="bg-[#faf8f5] p-5 border border-[#e7e2da] rounded-2xl text-sm">
+                                    <div className="mb-2 font-mono text-[#1b4332] text-xs uppercase tracking-widest">
+                                        Summary
+                                    </div>
+                                    <div className="space-y-1 text-stone-700">
+                                        <div>
+                                            <strong>Title:</strong> {formData.title}
+                                        </div>
+                                        <div>
+                                            <strong>When:</strong>{" "}
+                                            {new Date(formData.start_time).toLocaleString()}
+                                        </div>
+                                        <div>
+                                            <strong>Where:</strong>{" "}
+                                            {formData.venue_details.venue_name || formData.location}
+                                        </div>
+                                        <div>
+                                            <strong>Ticket tiers:</strong>{" "}
+                                            {formData.ticket_types
+                                                .map((t) => `${t.name} ($${t.price})`)
+                                                .join(", ")}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
+                        )}
 
-                        {/* Form Actions */}
-                        <div className="flex justify-end gap-4 pt-6">
+                        {/* Step Navigation Footer */}
+                        <div className="flex justify-between items-center pt-5 border-[#e7e2da] border-t">
                             <button
                                 type="button"
-                                onClick={() => navigate("/admin")}
-                                className="px-6 py-2 btn-secondary"
-                                disabled={submitLoading}
+                                disabled={step === 1}
+                                onClick={() => {
+                                    setError("");
+                                    setStep((s) => Math.max(1, s - 1));
+                                }}
+                                className="px-5 py-2.5 text-sm btn-secondary disabled:opacity-40"
                             >
-                                Cancel
+                                Back
                             </button>
-                            <button
-                                type="submit"
-                                disabled={submitLoading}
-                                className={`px-8 py-2 btn-primary ${
-                                    submitLoading
-                                        ? "opacity-50 cursor-not-allowed"
-                                        : ""
-                                }`}
-                            >
-                                {submitLoading
-                                    ? (
-                                        <div className="flex justify-center items-center">
-                                            <div className="mr-2 border-white border-b-2 rounded-full w-4 h-4 animate-spin">
-                                            </div>
-                                            Creating Event...
-                                        </div>
-                                    )
-                                    : (
-                                        "Create Event"
-                                    )}
-                            </button>
+
+                            {step < 4 ? (
+                                <button
+                                    type="button"
+                                    onClick={handleNext}
+                                    className="px-6 py-2.5 text-sm btn-primary"
+                                >
+                                    Continue
+                                </button>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    disabled={submitLoading}
+                                    className="px-6 py-2.5 text-sm btn-primary disabled:opacity-50"
+                                >
+                                    {submitLoading ? "Creating event..." : "Publish event"}
+                                </button>
+                            )}
                         </div>
                     </form>
                 </div>

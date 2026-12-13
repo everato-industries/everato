@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight, Check } from "lucide-react";
 import QRCode from "react-qr-code";
 import { bookingAPI, type Event, eventAPI } from "../lib/api";
+import { getFallbackBannerDataUrl, resolveEventBanner } from "../lib/event-image";
 import { getRegularUser, isUserAuthenticated } from "../lib/auth";
 import Layout from "../components/layout";
 
@@ -229,7 +231,12 @@ export default function DashboardPage() {
                                                         }`}
                                                     >
                                                         {ticket.checked_in
-                                                            ? "✓ Checked In"
+                                                            ? (
+                                                                <span className="inline-flex items-center gap-1">
+                                                                    <Check className="w-3 h-3" />
+                                                                    <span>Checked In</span>
+                                                                </span>
+                                                            )
                                                             : "Valid Entry"}
                                                     </span>
                                                 </div>
@@ -271,6 +278,14 @@ export default function DashboardPage() {
                                                             .toFixed(2)}
                                                     </span>
                                                 </div>
+                                                {ticket.event_slug && (
+                                                    <Link
+                                                        to={`/events/${ticket.event_slug}/live`}
+                                                        className="mt-3 block w-full text-center text-xs btn-secondary"
+                                                    >
+                                                        Open Live Hub (Q&amp;A &amp; Booths)
+                                                    </Link>
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -348,9 +363,10 @@ export default function DashboardPage() {
                             </h2>
                             <Link
                                 to="/events"
-                                className="font-semibold text-[#1b4332] hover:underline text-sm"
+                                className="inline-flex items-center gap-1 font-semibold text-[#1b4332] hover:underline text-sm"
                             >
-                                View all →
+                                <span>View all</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
                             </Link>
                         </div>
 
@@ -367,21 +383,37 @@ export default function DashboardPage() {
                                             key={event.id}
                                             className="flex sm:flex-row flex-col justify-between sm:items-center gap-4 py-4"
                                         >
-                                            <div>
-                                                <Link
-                                                    to={`/events/${event.slug}`}
-                                                    className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-lg transition-colors"
-                                                >
-                                                    {event.title}
-                                                </Link>
-                                                <p className="text-stone-500 text-xs">
-                                                    {formatDate(
-                                                        event.start_time,
-                                                    )}{" "}
-                                                    •{" "}
-                                                    {event.venue_name ||
-                                                        event.location}
-                                                </p>
+                                            <div className="flex items-center gap-4 min-w-0">
+                                                <img
+                                                    src={resolveEventBanner(
+                                                        event.banner,
+                                                        event.title,
+                                                    )}
+                                                    onError={(e) => {
+                                                        e.currentTarget.src =
+                                                            getFallbackBannerDataUrl(
+                                                                event.title,
+                                                            );
+                                                    }}
+                                                    alt={event.title}
+                                                    className="rounded-xl w-20 h-14 object-cover border border-[#e7e2da] shrink-0"
+                                                />
+                                                <div className="min-w-0">
+                                                    <Link
+                                                        to={`/events/${event.slug}`}
+                                                        className="font-display font-bold text-stone-900 hover:text-[#1b4332] text-lg transition-colors truncate block"
+                                                    >
+                                                        {event.title}
+                                                    </Link>
+                                                    <p className="text-stone-500 text-xs">
+                                                        {formatDate(
+                                                            event.start_time,
+                                                        )}{" "}
+                                                        •{" "}
+                                                        {event.venue_name ||
+                                                            event.location}
+                                                    </p>
+                                                </div>
                                             </div>
                                             <Link
                                                 to={`/events/${event.slug}`}

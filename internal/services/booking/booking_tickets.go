@@ -41,15 +41,19 @@ func ConfirmBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBegin
 		return
 	}
 
+	adminID, isAdmin := wr.R.Context().Value("admin_id").(string)
 	userID, ok := wr.R.Context().Value("uid").(string)
-	if !ok || userID == "" {
+	if (!ok || userID == "") && (!isAdmin || adminID == "") {
 		wr.Status(http.StatusUnauthorized).Json(utils.M{"message": "Authentication required."})
 		return
 	}
-	userUUID, err := utils.StringToUUID(userID)
-	if err != nil {
-		wr.Status(http.StatusBadRequest).Json(utils.M{"message": "Invalid user ID format."})
-		return
+	var userUUID pgtype.UUID
+	if userID != "" {
+		userUUID, err = utils.StringToUUID(userID)
+		if err != nil && !isAdmin {
+			wr.Status(http.StatusBadRequest).Json(utils.M{"message": "Invalid user ID format."})
+			return
+		}
 	}
 
 	ctx := wr.R.Context()
@@ -71,7 +75,7 @@ func ConfirmBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBegin
 		return
 	}
 
-	if booking.UserID != userUUID {
+	if !isAdmin && booking.UserID != userUUID {
 		wr.Status(http.StatusForbidden).Json(utils.M{"message": "You are not authorized to confirm this booking."})
 		return
 	}

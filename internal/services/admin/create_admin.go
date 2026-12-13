@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func CreateAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func CreateAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

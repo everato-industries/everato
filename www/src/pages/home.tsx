@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import QRCode from "react-qr-code";
 import api, { type Event, eventAPI } from "../lib/api";
 import Layout from "../components/layout";
@@ -117,7 +118,8 @@ export default function HomePage() {
 
                             <div className="flex sm:flex-row flex-col gap-4 mb-12">
                                 <Link to="/events" className="btn-primary">
-                                    Explore All Events →
+                                    <span>Explore All Events</span>
+                                    <ArrowRight className="w-4 h-4" />
                                 </Link>
                                 <Link to="/admin" className="btn-secondary">
                                     Open Host Console
@@ -205,13 +207,12 @@ export default function HomePage() {
                                             </div>
                                             <div>
                                                 <span className="block font-mono text-[10px] text-stone-400 uppercase">
-                                                    Availability
+                                                    Category
                                                 </span>
-                                                <span className="font-semibold text-[#1b4332] tabular-nums">
-                                                    {spotlightEvent
-                                                        .available_seats} /{" "}
-                                                    {spotlightEvent.total_seats}{" "}
-                                                    left
+                                                <span className="font-semibold text-[#1b4332] capitalize">
+                                                    {spotlightEvent.category ||
+                                                        spotlightEvent.event_type ||
+                                                        "Event"}
                                                 </span>
                                             </div>
                                         </div>
@@ -230,9 +231,10 @@ export default function HomePage() {
                                                 </p>
                                                 <Link
                                                     to={`/events/${spotlightEvent.slug}`}
-                                                    className="w-full text-sm btn-primary"
+                                                    className="inline-flex justify-center items-center gap-1.5 w-full text-sm btn-primary"
                                                 >
-                                                    Claim Your Pass →
+                                                    <span>Claim Your Pass</span>
+                                                    <ArrowRight className="w-4 h-4" />
                                                 </Link>
                                             </div>
                                         </div>
@@ -358,14 +360,10 @@ export default function HomePage() {
                                                     </div>
                                                     <div className="bg-[#faf8f5] p-3 border border-[#e7e2da] rounded-xl">
                                                         <span className="block font-mono text-[10px] text-stone-400 uppercase">
-                                                            Seats Open
+                                                            Status
                                                         </span>
-                                                        <span className="font-semibold text-[#1b4332] text-sm tabular-nums">
-                                                            {spotlightEvent
-                                                                .available_seats}{" "}
-                                                            /{" "}
-                                                            {spotlightEvent
-                                                                .total_seats}
+                                                        <span className="font-semibold text-[#1b4332] text-sm uppercase">
+                                                            {spotlightEvent.status}
                                                         </span>
                                                     </div>
                                                     <div className="bg-[#faf8f5] p-3 border border-[#e7e2da] rounded-xl">
@@ -391,9 +389,10 @@ export default function HomePage() {
                                                 </span>
                                                 <Link
                                                     to={`/events/${spotlightEvent.slug}`}
-                                                    className="btn-primary"
+                                                    className="inline-flex items-center gap-1.5 btn-primary"
                                                 >
-                                                    Select Tickets →
+                                                    <span>Select Tickets</span>
+                                                    <ArrowRight className="w-4 h-4" />
                                                 </Link>
                                             </div>
                                         </div>
@@ -407,18 +406,6 @@ export default function HomePage() {
                                             const d = formatMonthDay(
                                                 event.start_time,
                                             );
-                                            const pct = event.total_seats > 0
-                                                ? Math.min(
-                                                    100,
-                                                    Math.round(
-                                                        ((event.total_seats -
-                                                            event
-                                                                .available_seats) /
-                                                            event.total_seats) *
-                                                            100,
-                                                    ),
-                                                )
-                                                : 0;
                                             return (
                                                 <div
                                                     key={event.id}
@@ -463,35 +450,11 @@ export default function HomePage() {
                                                         </div>
 
                                                         <div className="pt-4 border-[#e7e2da] border-t">
-                                                            <div className="flex justify-between items-center mb-1.5 font-mono text-[11px] text-stone-500">
-                                                                <span>
-                                                                    {event
-                                                                        .available_seats}{" "}
-                                                                    seats left
-                                                                </span>
-                                                                <span>
-                                                                    {pct}%
-                                                                    booked
-                                                                </span>
-                                                            </div>
-                                                            <div className="bg-[#f3efea] mb-4 rounded-full w-full h-1.5 overflow-hidden">
-                                                                <div
-                                                                    className="bg-[#1b4332] rounded-full h-full"
-                                                                    style={{
-                                                                        width:
-                                                                            `${Math.max(
-                                                                                6,
-                                                                                pct,
-                                                                            )}%`,
-                                                                    }}
-                                                                />
-                                                            </div>
-
                                                             <Link
                                                                 to={`/events/${event.slug}`}
                                                                 className="w-full text-sm btn-secondary"
                                                             >
-                                                                View &amp; Book →
+                                                                View and book
                                                             </Link>
                                                         </div>
                                                     </div>
@@ -505,7 +468,8 @@ export default function HomePage() {
 
                     <div className="mt-12 text-center">
                         <Link to="/events" className="btn-primary">
-                            Browse All {stats.total_events} Events →
+                            <span>Browse All {stats.total_events} Events</span>
+                            <ArrowRight className="w-4 h-4" />
                         </Link>
                     </div>
                 </div>

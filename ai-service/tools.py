@@ -77,12 +77,46 @@ def create_event_in_everato(
         location: Venue or city name (2-100 chars).
         total_seats: Total seat capacity (1-10000).
         ticket_types: List of ticket tier objects, each with keys:
-            name (str), description (str), price (number), total_quantity (int), available_quantity (int).
+            name (str), price (number), available_tickets (int).
         category: One of TECHNOLOGY, BUSINESS, EDUCATION, HEALTH, ARTS, SPORTS, ENTERTAINMENT, NETWORKING, OTHER.
         event_type: One of CONFERENCE, WORKSHOP, SEMINAR, MEETUP, FESTIVAL, CONCERT, EXHIBITION, OTHER.
         tags: Optional list of short tag strings.
     """
     admin_id = request_admin_id.get() or "00000000-0000-0000-0000-000000000000"
+    normalized_tiers = []
+    for t in ticket_types:
+        qty = int(
+            t.get("available_tickets")
+            or t.get("available_quantity")
+            or t.get("total_quantity")
+            or t.get("quantity")
+            or 50
+        )
+        normalized_tiers.append(
+            {
+                "name": str(t.get("name", "General Admission"))[:100],
+                "price": float(t.get("price", 0)),
+                "available_tickets": max(1, qty),
+            }
+        )
+    tier_sum = sum(t["available_tickets"] for t in normalized_tiers)
+    effective_seats = tier_sum if tier_sum > 0 else total_seats
+
+    valid_types = {
+        "CONFERENCE", "WORKSHOP", "SEMINAR", "MEETUP",
+        "FESTIVAL", "CONCERT", "EXHIBITION", "OTHER",
+    }
+    valid_cats = {
+        "TECHNOLOGY", "BUSINESS", "EDUCATION", "HEALTH",
+        "ARTS", "SPORTS", "ENTERTAINMENT", "NETWORKING", "OTHER",
+    }
+    norm_type = str(event_type).upper()
+    if norm_type not in valid_types:
+        norm_type = "CONFERENCE"
+    norm_cat = str(category).upper()
+    if norm_cat not in valid_cats:
+        norm_cat = "TECHNOLOGY"
+
     payload = {
         "title": title[:100],
         "description": description[:500],
@@ -90,12 +124,12 @@ def create_event_in_everato(
         "end_time": end_time,
         "location": location[:100],
         "admin_id": admin_id,
-        "total_seats": total_seats,
-        "available_seats": total_seats,
-        "status": "CREATED",
-        "ticket_types": ticket_types,
-        "category": category,
-        "event_type": event_type,
+        "total_seats": effective_seats,
+        "available_seats": effective_seats,
+        "status": "STARTED",
+        "ticket_types": normalized_tiers,
+        "category": norm_cat,
+        "event_type": norm_type,
         "tags": tags or [],
     }
 

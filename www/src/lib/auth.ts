@@ -98,7 +98,8 @@ export function saveUserAuth(token: string, user: RegularUser): void {
 export function getUserToken(): string | null {
     return (
         localStorage.getItem(STORAGE_KEYS.USER_TOKEN) ||
-        getCookie(STORAGE_KEYS.USER_TOKEN)
+        getCookie(STORAGE_KEYS.USER_TOKEN) ||
+        localStorage.getItem("token")
     );
 }
 

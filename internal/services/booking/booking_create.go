@@ -131,6 +131,16 @@ func CreateBooking(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginn
 		return
 	}
 
+	// Ensure user exists in DB (handles stale JWTs after DB reset)
+	if _, uErr := repo.WithTx(tx).GetUserByID(wr.R.Context(), userUUID); uErr != nil {
+		if uErr == pgx.ErrNoRows {
+			wr.Status(http.StatusUnauthorized).Json(utils.M{
+				"message": "Your session is no longer valid. Please sign in again.",
+			})
+			return
+		}
+	}
+
 	// Parse event ID to UUID
 	eventUUID, err := utils.StringToUUID(request.EventID)
 	if err != nil {

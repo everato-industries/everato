@@ -6,6 +6,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -32,17 +33,16 @@ func NewPulseHandler(cfg *config.Config) *PulseHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to postgres pool", "err", err.Error())
 		return &PulseHandler{BasePath: "/pulse", Cfg: cfg}
 	}
+	conn, _ := pgx.Connect(context.Background(), dbURL)
 
 	return &PulseHandler{
-		Repo:     repository.New(conn),
+		Repo:     repository.New(pool),
 		Conn:     conn,
 		BasePath: "/pulse",
 		Cfg:      cfg,
@@ -75,6 +75,7 @@ func (h *PulseHandler) RegisterRoutes(router *mux.Router) {
 	admin := p.NewRoute().Subrouter()
 	admin.Use(adminGuard.Guard)
 	admin.HandleFunc("/events/{eventID}/booths", h.CreateBooth).Methods(http.MethodPost)
+	admin.HandleFunc("/events/{eventID}/qa/{questionID}/answer", h.AnswerQuestion).Methods(http.MethodPost)
 }
 
 func (h *PulseHandler) StreamEventPulse(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +144,15 @@ func (h *PulseHandler) UpvoteQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pulse.UpvoteQuestion(wr, h.Repo)
+}
+
+func (h *PulseHandler) AnswerQuestion(w http.ResponseWriter, r *http.Request) {
+	wr := utils.NewHttpWriter(w, r)
+	if h.Repo == nil {
+		wr.Status(http.StatusBadGateway).Json(utils.M{"error": "No database connection"})
+		return
+	}
+	pulse.AnswerQuestion(wr, h.Repo)
 }
 
 func (h *PulseHandler) GetBooths(w http.ResponseWriter, r *http.Request) {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -18,6 +19,7 @@ import (
 type DashboardHandler struct {
 	Repo     *repository.Queries // Database repository for dashboard operations
 	Conn     *pgx.Conn           // Database connection
+	Pool     *pgxpool.Pool       // Concurrency-safe connection pool
 	BasePath string              // Base URL path for dashboard endpoint
 	Config   *config.Config      // Application configuration
 }
@@ -28,23 +30,22 @@ func NewDashboardHandler(cfg *config.Config) *DashboardHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	// Establish connection to the PostgreSQL database
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to the postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to the postgres pool", "err", err.Error())
 		return &DashboardHandler{
 			Repo: nil,
 		}
 	}
+	conn, _ := pgx.Connect(context.Background(), dbURL)
 
-	// Initialize repository with database connection
-	repo := repository.New(conn)
+	// Initialize repository with concurrency-safe pool
+	repo := repository.New(pool)
 	return &DashboardHandler{
 		Repo:     repo,
 		Conn:     conn,
+		Pool:     pool,
 		BasePath: "/dashboard",
 		Config:   cfg,
 	}
@@ -152,7 +153,7 @@ func (h *DashboardHandler) Recent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Delegate to event service
-	event.GetRecentEvents(wr, h.Repo, h.Conn)
+	event.GetRecentEvents(wr, h.Repo, h.Pool)
 }
 
 func (h *DashboardHandler) Info(w http.ResponseWriter, r *http.Request) {

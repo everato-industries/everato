@@ -11,11 +11,10 @@ import (
 	"github.com/dtg-lucifer/everato/internal/utils"
 	"github.com/dtg-lucifer/everato/pkg"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func Login(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func Login(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	// This function will handle the login logic for admin accounts.
 	logger := pkg.NewLogger()
 	defer logger.Close()

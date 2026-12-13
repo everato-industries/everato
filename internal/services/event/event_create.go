@@ -3,6 +3,7 @@
 package event
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -27,7 +28,12 @@ import (
 //   - wr: Custom HTTP writer for response handling
 //   - repo: Database repository for event operations
 //   - conn: Database connection for transaction management
-func CreateEvent(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+// DBBeginner abstracts Begin(ctx) so both *pgx.Conn and *pgxpool.Pool can be passed.
+type DBBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func CreateEvent(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -114,6 +120,11 @@ func CreateEvent(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn)
 			},
 		)
 		return
+	}
+
+	// Ensure event is attributed to the authenticated admin if caller sent a zero/placeholder UUID
+	if eventDTO.AdminID == "" || eventDTO.AdminID == "00000000-0000-0000-0000-000000000000" {
+		eventDTO.AdminID = adminID
 	}
 
 	has_permission := false // Flag to check if the admin has permission to create events

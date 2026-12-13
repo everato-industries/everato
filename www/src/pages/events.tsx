@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight, Plus, Search } from "lucide-react";
 import { type Event, eventAPI } from "../lib/api";
 import Layout from "../components/layout";
-import { FaSearch } from "react-icons/fa";
 import { FaLocationPin } from "react-icons/fa6";
 
 interface FilterOptions {
@@ -140,16 +140,16 @@ export default function EventsPage() {
                                 <input
                                     type="text"
                                     placeholder="Search by title, topic, or description..."
-                                    className="flex-1 bg-transparent px-4 py-3 focus:outline-none text-stone-900 placeholder-stone-400 text-base"
+                                    className="flex-1 min-w-0 bg-transparent px-4 py-3 focus:outline-none text-stone-900 placeholder-stone-400 text-base"
                                     value={searchQuery}
                                     onChange={(e) =>
                                         setSearchQuery(e.target.value)}
                                 />
                                 <button
                                     type="submit"
-                                    className="px-6 py-3 text-sm btn-primary shrink-0"
+                                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm btn-primary shrink-0"
                                 >
-                                    <FaSearch className="text-xs" />
+                                    <Search className="w-4 h-4" />
                                     <span>Search</span>
                                 </button>
                             </div>
@@ -199,9 +199,10 @@ export default function EventsPage() {
                             </select>
                             <Link
                                 to="/create-event"
-                                className="text-sm btn-secondary shrink-0"
+                                className="inline-flex items-center gap-1.5 text-sm btn-secondary shrink-0"
                             >
-                                + Host Event
+                                <Plus className="w-4 h-4" />
+                                <span>Host Event</span>
                             </Link>
                         </div>
                     </div>
@@ -237,20 +238,6 @@ export default function EventsPage() {
                             <div className="gap-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
                                 {events.map((event) => {
                                     const d = formatDateParts(event.start_time);
-                                    const booked = Math.max(
-                                        0,
-                                        event.total_seats -
-                                            event.available_seats,
-                                    );
-                                    const pct = event.total_seats > 0
-                                        ? Math.min(
-                                            100,
-                                            Math.round(
-                                                (booked / event.total_seats) *
-                                                    100,
-                                            ),
-                                        )
-                                        : 0;
 
                                     return (
                                         <article
@@ -299,34 +286,11 @@ export default function EventsPage() {
                                                 </div>
 
                                                 <div className="pt-4 border-[#e7e2da] border-t">
-                                                    <div className="flex justify-between items-center mb-1.5 font-mono text-[11px] text-stone-500">
-                                                        <span>
-                                                            {event
-                                                                .available_seats}{" "}
-                                                            of{" "}
-                                                            {event.total_seats}{" "}
-                                                            seats left
-                                                        </span>
-                                                        <span>{pct}%</span>
-                                                    </div>
-                                                    <div className="bg-[#f3efea] mb-5 rounded-full w-full h-1.5 overflow-hidden">
-                                                        <div
-                                                            className="bg-[#1b4332] rounded-full h-full"
-                                                            style={{
-                                                                width:
-                                                                    `${Math.max(
-                                                                        5,
-                                                                        pct,
-                                                                    )}%`,
-                                                            }}
-                                                        />
-                                                    </div>
-
                                                     <Link
                                                         to={`/events/${event.slug}`}
                                                         className="w-full text-sm btn-primary"
                                                     >
-                                                        View &amp; Book →
+                                                        View and book
                                                     </Link>
                                                 </div>
                                             </div>
@@ -346,7 +310,8 @@ export default function EventsPage() {
                                     setCurrentPage(currentPage - 1)}
                                 disabled={currentPage === 1}
                             >
-                                ← Previous
+                                    <ArrowLeft className="w-4 h-4" />
+                                    <span>Previous</span>
                             </button>
 
                             <span className="px-4 py-2 font-mono text-stone-600 text-xs">
@@ -360,7 +325,8 @@ export default function EventsPage() {
                                     setCurrentPage(currentPage + 1)}
                                 disabled={currentPage >= totalPages}
                             >
-                                Next →
+                                    <span>Next</span>
+                                    <ArrowRight className="w-4 h-4" />
                             </button>
                         </div>
                     )}

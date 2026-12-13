@@ -2,19 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Layout from "../components/layout";
 import { eventAPI, matchmakingAPI, pulseAPI } from "../lib/api";
-
-interface SeatLock {
-    seat_label: string;
-    status: string;
-    user_id: string;
-    expires_at: string;
-}
+import { getRegularUser } from "../lib/auth";
 
 interface Question {
     id: string;
     author_name: string;
     question: string;
     upvotes: number;
+    is_answered?: boolean;
 }
 
 interface Booth {
@@ -43,24 +38,17 @@ interface MatchItem {
     compatibility_pct: number;
 }
 
-const SEAT_ROWS = ["A", "B", "C", "D"];
-const SEAT_COLS = [1, 2, 3, 4, 5, 6, 7, 8];
-
 export default function LivePulsePage() {
     const { slug } = useParams<{ slug: string }>();
     const [eventId, setEventId] = useState("");
     const [eventTitle, setEventTitle] = useState("Live Event");
     const [sseConnected, setSseConnected] = useState(false);
-    const [tab, setTab] = useState<"seats" | "qa" | "booths" | "matches">("seats");
+    const [tab, setTab] = useState<"qa" | "booths" | "matches">("qa");
 
-    const [seats, setSeats] = useState<Record<string, SeatLock>>({});
     const [pricing, setPricing] = useState<{
         surge_multiplier: number;
         demand_tier: string;
-        utilization_pct: number;
         recent_bookings_1h: number;
-        available_seats: number;
-        total_seats: number;
     } | null>(null);
 
     const [questions, setQuestions] = useState<Question[]>([]);
@@ -79,7 +67,7 @@ export default function LivePulsePage() {
         eventAPI
             .getEvent(slug)
             .then((res) => {
-                const ev = res.data?.data || res.data;
+                const ev = res.data?.event || res.data?.data || res.data;
                 if (ev?.id) {
                     setEventId(ev.id);
                     setEventTitle(ev.title || "Live Event");
@@ -92,17 +80,11 @@ export default function LivePulsePage() {
         if (!eventId) return;
         const loadAll = async () => {
             try {
-                const [sRes, pRes, qRes, bRes] = await Promise.all([
-                    pulseAPI.getSeatMap(eventId),
+                const [pRes, qRes, bRes] = await Promise.all([
                     pulseAPI.getDynamicPricing(eventId),
                     pulseAPI.getQuestions(eventId),
                     pulseAPI.getBooths(eventId),
                 ]);
-                const seatMap: Record<string, SeatLock> = {};
-                for (const s of sRes.data?.data?.seats || []) {
-                    seatMap[s.seat_label] = s;
-                }
-                setSeats(seatMap);
                 setPricing(pRes.data?.data || null);
                 setQuestions(qRes.data?.data || []);
                 setBooths(bRes.data?.data?.booths || []);
@@ -117,41 +99,27 @@ export default function LivePulsePage() {
             import.meta.env.VITE_API_URL || "http://localhost:8080/api/v1";
         const es = new EventSource(`${base}/pulse/events/${eventId}/stream`);
         es.addEventListener("connected", () => setSseConnected(true));
-        es.addEventListener("seat_locked", () => loadAll());
-        es.addEventListener("seat_released", () => loadAll());
         es.addEventListener("question_added", () => loadAll());
         es.addEventListener("question_upvoted", () => loadAll());
+        es.addEventListener("question_answered", () => loadAll());
         es.addEventListener("booth_visit", () => loadAll());
         es.onerror = () => setSseConnected(false);
 
         return () => es.close();
     }, [eventId]);
 
-    const handleToggleSeat = async (label: string) => {
-        if (!eventId) return;
-        setStatusMsg("");
-        try {
-            if (seats[label]) {
-                await pulseAPI.unlockSeat(eventId, label);
-                setStatusMsg(`Released 5-minute hold on seat ${label}.`);
-            } else {
-                await pulseAPI.lockSeat(eventId, label);
-                setStatusMsg(`Seat ${label} locked for 5 minutes across all live users.`);
-            }
-        } catch {
-            setStatusMsg("Please sign in as an attendee to hold or release seats.");
-        }
-    };
-
     const handleAsk = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!eventId || !newQuestion.trim()) return;
+        const user = getRegularUser();
+        const author = user ? `${user.firstName} ${user.lastName}`.trim() : "Attendee";
         try {
-            await pulseAPI.askQuestion(eventId, newQuestion, "Attendee");
+            await pulseAPI.askQuestion(eventId, newQuestion, author || "Attendee");
             setNewQuestion("");
             setStatusMsg("Question posted live to the speaker queue.");
-        } catch {
-            setStatusMsg("Please sign in to post a question.");
+        } catch (err: any) {
+            const msg = err?.response?.data?.error || err?.response?.data?.message;
+            setStatusMsg(msg || "Sign in to post a question.");
         }
     };
 
@@ -169,7 +137,7 @@ export default function LivePulsePage() {
         if (!eventId || !boothToken.trim()) return;
         try {
             const res = await pulseAPI.scanBooth(eventId, boothToken.trim());
-            setStatusMsg(res.data?.message || "Booth points collected!");
+            setStatusMsg(res.data?.message || "Booth points collected.");
             setBoothToken("");
         } catch {
             setStatusMsg("Invalid booth token, already collected, or sign in required.");
@@ -180,23 +148,22 @@ export default function LivePulsePage() {
         if (!eventId) return;
         try {
             await matchmakingAPI.upsertProfile({
-                bio: "Looking to collaborate at this event!",
+                bio: "Looking to collaborate at this event.",
                 skills: skills.split(",").map((s) => s.trim()).filter(Boolean),
                 interests: interests.split(",").map((s) => s.trim()).filter(Boolean),
-                looking_for: "Co-builders & peers",
+                looking_for: "Co-builders and peers",
             });
             const res = await matchmakingAPI.getEventMatches(eventId);
             setMatches(res.data?.data || []);
-            setStatusMsg("Profile saved & attendee compatibility computed.");
+            setStatusMsg("Profile saved and attendee compatibility computed.");
         } catch {
-            setStatusMsg("Please sign in as an attendee to find matches.");
+            setStatusMsg("Sign in as an attendee to find matches.");
         }
     };
 
     return (
         <Layout>
             <div className="bg-[#faf8f5] min-h-screen">
-                {/* Editorial Dark Forest Header */}
                 <section className="bg-[#143326] border-[#1f4938] border-b text-[#faf8f5]">
                     <div className="mx-auto px-4 sm:px-6 lg:px-8 py-10 max-w-6xl">
                         <div className="flex flex-wrap justify-between items-center gap-6">
@@ -206,25 +173,25 @@ export default function LivePulsePage() {
                                         to={slug ? `/events/${slug}` : "/events"}
                                         className="font-mono text-[#b7c7be] hover:text-white text-xs"
                                     >
-                                        ← Back to Event
+                                        Back to event
                                     </Link>
                                     <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 px-2.5 py-0.5 rounded-full font-mono text-[11px] text-emerald-300">
                                         <span className={`rounded-full w-2 h-2 ${sseConnected ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
-                                        {sseConnected ? "LIVE SSE STREAMING" : "CONNECTING STREAM..."}
+                                        {sseConnected ? "Live stream connected" : "Connecting stream"}
                                     </span>
                                 </div>
                                 <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight">
-                                    {eventTitle} — Live Experience Hub
+                                    {eventTitle} Live Hub
                                 </h1>
                                 <p className="mt-2 max-w-2xl text-[#b7c7be] text-sm">
-                                    Real-time venue operations: reserve seats with a 5-minute distributed lock, watch demand-driven surge pricing, ask speakers questions, collect booth passport points, and network with compatible attendees.
+                                    Ask speakers questions in real time, collect booth passport points, and connect with attendees who share your skills.
                                 </p>
                             </div>
 
                             {pricing && (
-                                <div className="bg-[#0e261c] px-5 py-4 border border-[#2d6a4f] rounded-2xl min-w-[230px]">
+                                <div className="bg-[#0e261c] px-5 py-4 border border-[#2d6a4f] rounded-2xl min-w-[220px]">
                                     <div className="font-mono text-[10px] text-amber-400 uppercase tracking-widest">
-                                        Dynamic Surge Pricing
+                                        Demand pricing
                                     </div>
                                     <div className="flex items-baseline gap-2 mt-1">
                                         <span className="font-display font-bold text-white text-3xl">
@@ -235,20 +202,18 @@ export default function LivePulsePage() {
                                         </span>
                                     </div>
                                     <p className="mt-1.5 font-mono text-[#b7c7be] text-xs">
-                                        {pricing.utilization_pct}% full • {pricing.recent_bookings_1h} bookings/hr
+                                        {pricing.recent_bookings_1h} bookings in the last hour
                                     </p>
                                 </div>
                             )}
                         </div>
 
-                        {/* Navigation Tabs */}
                         <div className="flex flex-wrap gap-2 mt-8">
                             {(
                                 [
-                                    ["seats", "01 · Venue Seat Map"],
-                                    ["qa", "02 · Live Session Q&A"],
-                                    ["booths", "03 · Booth Passport"],
-                                    ["matches", "04 · Smart Matchmaking"],
+                                    ["qa", "01. Live session Q&A"],
+                                    ["booths", "02. Booth passport"],
+                                    ["matches", "03. Smart matchmaking"],
                                 ] as const
                             ).map(([k, label]) => (
                                 <button
@@ -268,7 +233,6 @@ export default function LivePulsePage() {
                     </div>
                 </section>
 
-                {/* Main Content */}
                 <div className="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-6xl">
                     {statusMsg && (
                         <div className="bg-emerald-50 mb-6 px-4 py-3 border border-emerald-200 rounded-xl text-emerald-900 text-sm">
@@ -276,78 +240,14 @@ export default function LivePulsePage() {
                         </div>
                     )}
 
-                    {tab === "seats" && (
-                        <div className="card">
-                            <div className="flex flex-wrap justify-between items-start gap-4 mb-6 pb-4 border-[#efeae2] border-b">
-                                <div>
-                                    <h2 className="font-display font-bold text-stone-900 text-xl">
-                                        Interactive Venue Seat Map
-                                    </h2>
-                                    <p className="mt-1 text-stone-500 text-sm">
-                                        Click any available seat to place a <strong>5-minute distributed hold</strong>. Other attendees see held seats turn amber in real time via SSE.
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-4 text-xs">
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="bg-emerald-100 border border-emerald-300 rounded w-3 h-3" />
-                                        Available
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="bg-amber-100 border border-amber-400 rounded w-3 h-3" />
-                                        Held (5m)
-                                    </span>
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="bg-rose-100 border border-rose-300 rounded w-3 h-3" />
-                                        Booked
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="bg-[#f3efea] mb-5 py-2 rounded-lg font-mono text-stone-500 text-xs text-center uppercase tracking-widest">
-                                Stage / Main Screen
-                            </div>
-
-                            <div className="gap-2.5 grid grid-cols-4 sm:grid-cols-8">
-                                {SEAT_ROWS.flatMap((row) =>
-                                    SEAT_COLS.map((col) => {
-                                        const label = `${row}-${col}`;
-                                        const lock = seats[label];
-                                        const isBooked = lock?.status === "BOOKED";
-                                        const isLocked = lock?.status === "LOCKED";
-                                        return (
-                                            <button
-                                                key={label}
-                                                type="button"
-                                                disabled={isBooked}
-                                                onClick={() => handleToggleSeat(label)}
-                                                className={`rounded-xl border py-3 font-mono text-xs font-semibold transition ${
-                                                    isBooked
-                                                        ? "cursor-not-allowed bg-rose-100 text-rose-800 border-rose-300"
-                                                        : isLocked
-                                                        ? "bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200"
-                                                        : "bg-emerald-50 text-[#1b4332] border-emerald-300 hover:bg-emerald-100"
-                                                }`}
-                                            >
-                                                <div>{label}</div>
-                                                <div className="mt-0.5 font-sans font-normal text-[10px] opacity-80">
-                                                    {isBooked ? "Booked" : isLocked ? "Held" : "Free"}
-                                                </div>
-                                            </button>
-                                        );
-                                    })
-                                )}
-                            </div>
-                        </div>
-                    )}
-
                     {tab === "qa" && (
                         <div className="card space-y-5">
                             <div>
                                 <h2 className="font-display font-bold text-stone-900 text-xl">
-                                    Live Session Q&amp;A
+                                    Live session Q&amp;A
                                 </h2>
                                 <p className="mt-1 text-stone-500 text-sm">
-                                    Submit questions for the speaker and upvote the ones you want answered first. Updates stream live to all participants.
+                                    Submit questions for the speaker and upvote questions from other attendees.
                                 </p>
                             </div>
 
@@ -355,18 +255,18 @@ export default function LivePulsePage() {
                                 <input
                                     value={newQuestion}
                                     onChange={(e) => setNewQuestion(e.target.value)}
-                                    placeholder="Ask the speaker a question..."
+                                    placeholder="Ask the speaker a question"
                                     className="flex-1 bg-white px-4 py-2.5 border border-[#e7e2da] rounded-xl focus:outline-none focus:border-[#1b4332] text-sm"
                                 />
                                 <button type="submit" className="px-6 py-2.5 text-sm btn-primary">
-                                    Ask Question
+                                    Ask question
                                 </button>
                             </form>
 
                             <div className="space-y-3">
                                 {questions.length === 0 ? (
                                     <p className="py-6 text-stone-500 text-sm text-center">
-                                        No questions yet. Be the first to ask!
+                                        No questions yet.
                                     </p>
                                 ) : (
                                     questions.map((q) => (
@@ -375,9 +275,16 @@ export default function LivePulsePage() {
                                             className="flex justify-between items-center gap-4 bg-[#faf8f5] p-4 border border-[#e7e2da] rounded-xl"
                                         >
                                             <div>
-                                                <p className="font-medium text-stone-900 text-sm">
-                                                    {q.question}
-                                                </p>
+                                                <div className="flex items-center gap-2">
+                                                    <p className="font-medium text-stone-900 text-sm">
+                                                        {q.question}
+                                                    </p>
+                                                    {q.is_answered && (
+                                                        <span className="bg-emerald-100 px-2 py-0.5 rounded-full font-mono font-semibold text-[#1b4332] text-[10px]">
+                                                            Answered
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <span className="font-mono text-stone-500 text-xs">
                                                     Asked by {q.author_name}
                                                 </span>
@@ -387,7 +294,7 @@ export default function LivePulsePage() {
                                                 onClick={() => handleUpvote(q.id)}
                                                 className="bg-white hover:bg-emerald-50 px-3.5 py-1.5 border border-[#e7e2da] rounded-lg font-mono font-semibold text-[#1b4332] text-xs transition"
                                             >
-                                                ▲ {q.upvotes}
+                                                Upvote ({q.upvotes})
                                             </button>
                                         </div>
                                     ))
@@ -401,10 +308,10 @@ export default function LivePulsePage() {
                             <div className="card space-y-4">
                                 <div>
                                     <h2 className="font-display font-bold text-stone-900 text-xl">
-                                        Gamified Booth Passport
+                                        Booth passport
                                     </h2>
                                     <p className="mt-1 text-stone-500 text-sm">
-                                        Visit sponsor or activity stalls at the venue and enter their <code className="font-mono text-xs">BOOTH-...</code> token to collect points.
+                                        Enter the booth token shown at a sponsor or activity stall to earn points.
                                     </p>
                                 </div>
 
@@ -423,7 +330,7 @@ export default function LivePulsePage() {
                                 <div className="space-y-2.5 pt-2">
                                     {booths.length === 0 ? (
                                         <p className="text-stone-500 text-xs">
-                                            No booths configured for this event yet. Organizers can add booths in Admin → 07 Live Pulse &amp; Booths.
+                                            No booths configured for this event yet.
                                         </p>
                                     ) : (
                                         booths.map((b) => (
@@ -449,16 +356,16 @@ export default function LivePulsePage() {
                             <div className="card space-y-4">
                                 <div>
                                     <h2 className="font-display font-bold text-stone-900 text-xl">
-                                        Live Event Leaderboard
+                                        Event leaderboard
                                     </h2>
                                     <p className="mt-1 text-stone-500 text-sm">
-                                        Top attendees ranked by booth passport points earned.
+                                        Attendees ranked by booth passport points.
                                     </p>
                                 </div>
                                 <div className="space-y-2">
                                     {leaderboard.length === 0 ? (
                                         <p className="py-6 text-stone-500 text-sm text-center">
-                                            No booth check-ins recorded yet.
+                                            No booth visits recorded yet.
                                         </p>
                                     ) : (
                                         leaderboard.map((entry, idx) => (
@@ -484,17 +391,17 @@ export default function LivePulsePage() {
                         <div className="card space-y-5">
                             <div>
                                 <h2 className="font-display font-bold text-stone-900 text-xl">
-                                    Smart Attendee Matchmaking
+                                    Attendee matchmaking
                                 </h2>
                                 <p className="mt-1 text-stone-500 text-sm">
-                                    Save your skills and interests to compute Jaccard similarity against other registered attendees at this event.
+                                    Save your skills and interests to find attendees at this event with overlapping backgrounds.
                                 </p>
                             </div>
 
                             <div className="gap-4 grid md:grid-cols-2">
                                 <div>
                                     <label className="block mb-1 font-medium text-stone-700 text-xs">
-                                        Your Skills (comma separated)
+                                        Your skills (comma separated)
                                     </label>
                                     <input
                                         value={skills}
@@ -504,7 +411,7 @@ export default function LivePulsePage() {
                                 </div>
                                 <div>
                                     <label className="block mb-1 font-medium text-stone-700 text-xs">
-                                        Your Interests (comma separated)
+                                        Your interests (comma separated)
                                     </label>
                                     <input
                                         value={interests}
@@ -519,7 +426,7 @@ export default function LivePulsePage() {
                                 onClick={handleFindMatches}
                                 className="px-5 py-2.5 text-sm btn-primary"
                             >
-                                Save Profile &amp; Find Top Matches
+                                Save profile and find matches
                             </button>
 
                             <div className="gap-4 grid md:grid-cols-2 pt-2">
@@ -533,7 +440,7 @@ export default function LivePulsePage() {
                                                 {m.name}
                                             </h3>
                                             <span className="bg-emerald-100 px-2.5 py-0.5 rounded-full font-mono font-bold text-[#1b4332] text-xs">
-                                                {m.compatibility_pct}% Match
+                                                {m.compatibility_pct}% match
                                             </span>
                                         </div>
                                         <p className="mt-1.5 text-stone-600 text-xs">

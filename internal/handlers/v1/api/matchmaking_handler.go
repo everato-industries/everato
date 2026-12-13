@@ -6,6 +6,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dtg-lucifer/everato/config"
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -31,17 +32,16 @@ func NewMatchmakingHandler(cfg *config.Config) *MatchmakingHandler {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
-	conn, err := pgx.Connect(
-		context.Background(),
-		utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable"),
-	)
+	dbURL := utils.GetEnv("DB_URL", "postgres://piush:root_access@localhost:5432/everato?ssl_mode=disable")
+	pool, err := pgxpool.New(context.Background(), dbURL)
 	if err != nil {
-		logger.StdoutLogger.Error("Error connecting to postgres db", "err", err.Error())
+		logger.StdoutLogger.Error("Error connecting to postgres pool", "err", err.Error())
 		return &MatchmakingHandler{BasePath: "/matchmaking", Cfg: cfg}
 	}
+	conn, _ := pgx.Connect(context.Background(), dbURL)
 
 	return &MatchmakingHandler{
-		Repo:     repository.New(conn),
+		Repo:     repository.New(pool),
 		Conn:     conn,
 		BasePath: "/matchmaking",
 		Cfg:      cfg,

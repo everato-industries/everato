@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Calendar, MapPin, Ticket, User } from "lucide-react";
 import Layout from "../components/layout";
 import api from "../lib/api";
 import { useAuth } from "../hooks/useAuth";
+import { getFallbackBannerDataUrl, resolveEventBanner } from "../lib/event-image";
 
 interface TicketType {
     id: string;
@@ -295,10 +297,15 @@ export default function EventDetailPage() {
                     {/* Main Content */}
                     <div className="lg:col-span-2">
                         {/* Hero Image */}
-                        <div className="flex justify-center items-center bg-gray-100 mb-8 max-h-96 overflow-hidden">
+                        <div className="flex justify-center items-center bg-[#143326] mb-8 rounded-2xl border border-[#e7e2da] max-h-96 overflow-hidden">
                             <img
-                                src={event.banner}
-                                alt="banner"
+                                src={resolveEventBanner(event.banner, event.title)}
+                                onError={(e) => {
+                                    e.currentTarget.src = getFallbackBannerDataUrl(
+                                        event.title,
+                                    );
+                                }}
+                                alt={event.title}
                                 className="w-full h-full object-cover aspect-video"
                             />
                         </div>
@@ -328,8 +335,9 @@ export default function EventDetailPage() {
 
                             <div className="gap-6 grid grid-cols-1 md:grid-cols-2 mb-8">
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-stone-900">
-                                        📅 Date & Time
+                                    <h3 className="flex items-center gap-2 mb-2 font-semibold text-stone-900">
+                                        <Calendar className="w-4 h-4 text-[#1b4332]" />
+                                        <span>Date and time</span>
                                     </h3>
                                     <p className="text-gray-600">
                                         <span>
@@ -343,8 +351,9 @@ export default function EventDetailPage() {
                                     </p>
                                 </div>
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-stone-900">
-                                        📍 Location
+                                    <h3 className="flex items-center gap-2 mb-2 font-semibold text-stone-900">
+                                        <MapPin className="w-4 h-4 text-[#1b4332]" />
+                                        <span>Location</span>
                                     </h3>
                                     <p className="text-gray-600">
                                         {event.venue_name || event.location}
@@ -362,8 +371,9 @@ export default function EventDetailPage() {
                                     )}
                                 </div>
                                 <div>
-                                    <h3 className="mb-2 font-semibold text-stone-900">
-                                        👤 Organizer
+                                    <h3 className="flex items-center gap-2 mb-2 font-semibold text-stone-900">
+                                        <User className="w-4 h-4 text-[#1b4332]" />
+                                        <span>Organizer</span>
                                     </h3>
                                     <p className="text-gray-600">
                                         {event.organization + " ~ " +
@@ -383,11 +393,10 @@ export default function EventDetailPage() {
                                 </div>
                                 <div>
                                     <h3 className="mb-2 font-semibold text-stone-900">
-                                        🎫 Availability
+                                        Schedule
                                     </h3>
-                                    <p className="text-gray-600">
-                                        {event.available_seats} of{" "}
-                                        {event.total_seats} tickets remaining
+                                    <p className="text-stone-600 text-sm">
+                                        {formatDate(event.start_time)}
                                     </p>
                                 </div>
                             </div>
@@ -396,8 +405,9 @@ export default function EventDetailPage() {
                             {event.ticket_types &&
                                 event.ticket_types.length > 0 && (
                                 <div className="mb-8">
-                                    <h3 className="mb-4 font-bold text-stone-900 text-2xl">
-                                        🎫 Select Tickets
+                                    <h3 className="flex items-center gap-2 mb-4 font-bold text-stone-900 text-2xl">
+                                        <Ticket className="w-5 h-5 text-[#1b4332]" />
+                                        <span>Select tickets</span>
                                     </h3>
                                     <div className="space-y-4">
                                         {event.ticket_types.map(
@@ -849,6 +859,22 @@ export default function EventDetailPage() {
                                 </div>
                             </div>
 
+                            {/* Live Hub Access */}
+                            <div className="mt-6 card space-y-3">
+                                <h3 className="font-semibold text-stone-900">
+                                    Live Event Hub
+                                </h3>
+                                <p className="text-stone-600 text-xs">
+                                    Join live speaker Q&amp;A, claim booth passport points, and network with attendees.
+                                </p>
+                                <Link
+                                    to={`/events/${event.slug}/live`}
+                                    className="w-full text-sm text-center btn-primary block"
+                                >
+                                    Open Live Hub
+                                </Link>
+                            </div>
+
                             {/* Share Event */}
                             <div className="mt-6 card">
                                 <h3 className="mb-4 font-semibold text-stone-900">
@@ -903,25 +929,42 @@ export default function EventDetailPage() {
             {/* Booking Modal */}
             {showBookingModal && (
                 <div
-                    className="modal-backdrop"
+                    className="z-50 fixed inset-0 flex justify-center items-center bg-stone-950/60 backdrop-blur-sm p-4"
                     onClick={() => setShowBookingModal(false)}
                 >
-                    <div className="modal" onClick={(e) => e.stopPropagation()}>
-                        <h2 className="mb-4 font-bold text-stone-900 text-2xl">
-                            Complete Your Booking
-                        </h2>
+                    <div
+                        className="bg-white shadow-2xl p-6 sm:p-8 border border-[#e7e2da] rounded-2xl w-full max-w-lg"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex justify-between items-start mb-4">
+                            <div>
+                                <span className="font-mono text-[#1b4332] text-[10px] uppercase tracking-widest">
+                                    Order summary
+                                </span>
+                                <h2 className="font-display font-bold text-stone-900 text-2xl">
+                                    Complete your booking
+                                </h2>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowBookingModal(false)}
+                                className="hover:bg-[#f3efea] p-1.5 rounded-lg text-stone-500 text-sm"
+                            >
+                                Close
+                            </button>
+                        </div>
                         <div className="mb-6">
-                            <h3 className="mb-2 font-semibold text-stone-900">
+                            <h3 className="mb-1 font-semibold text-stone-900">
                                 {event.title}
                             </h3>
-                            <p className="mb-2 text-gray-600">
+                            <p className="text-stone-600 text-sm">
                                 {formatDate(event.start_time)}
                             </p>
-                            <p className="mb-4 text-gray-600">
+                            <p className="mb-4 text-stone-500 text-sm">
                                 {event.venue_name || event.location}
                             </p>
 
-                            <div className="bg-gray-50 p-4">
+                            <div className="bg-[#faf8f5] p-4 border border-[#e7e2da] rounded-xl">
                                 {ticketSelection.selectedTickets.map(
                                     (selectedTicket) => {
                                         const ticketType = event.ticket_types
@@ -977,10 +1020,10 @@ export default function EventDetailPage() {
                             </div>
                         </div>
 
-                        <div className="flex space-x-4">
+                        <div className="flex justify-end gap-3 pt-2">
                             <button
                                 onClick={() => setShowBookingModal(false)}
-                                className="flex-1 btn-secondary"
+                                className="px-5 py-2.5 text-sm btn-secondary"
                             >
                                 Cancel
                             </button>
@@ -990,7 +1033,7 @@ export default function EventDetailPage() {
                                         JSON.stringify(ticketSelection),
                                     )
                                 }`}
-                                className="flex-1 text-center btn-primary"
+                                className="px-6 py-2.5 text-sm text-center btn-primary"
                             >
                                 Proceed to Checkout
                             </Link>

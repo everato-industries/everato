@@ -394,6 +394,30 @@ func UpvoteQuestion(wr *utils.HttpWriter, repo *repository.Queries) {
 	})
 }
 
+// AnswerQuestion handles POST /api/v1/pulse/events/{eventID}/qa/{questionID}/answer
+func AnswerQuestion(wr *utils.HttpWriter, repo *repository.Queries) {
+	vars := mux.Vars(wr.R)
+	eventIDStr := vars["eventID"]
+	qUUID := pgtype.UUID{}
+	if err := qUUID.Scan(vars["questionID"]); err != nil {
+		wr.Status(http.StatusBadRequest).Json(utils.M{"error": "Invalid question ID"})
+		return
+	}
+
+	q, err := repo.MarkQuestionAnswered(context.Background(), qUUID)
+	if err != nil {
+		wr.Status(http.StatusInternalServerError).Json(utils.M{"error": "Failed to mark question answered"})
+		return
+	}
+
+	GlobalHub.Broadcast(eventIDStr, "question_answered", q)
+
+	wr.Status(http.StatusOK).Json(utils.M{
+		"message": "Question marked as answered",
+		"data":    q,
+	})
+}
+
 // CreateBoothDTO is the payload to create a gamified booth.
 type CreateBoothDTO struct {
 	Name        string `json:"name"`

@@ -5,10 +5,11 @@ import os
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import uvicorn
 
-from agent import run_copilot
+from agent import run_copilot, stream_copilot
 
 load_dotenv()
 
@@ -92,6 +93,48 @@ def analytics_ask(
         return {"message": "Analytics answer generated", "data": result}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/ai/copilot/stream")
+def copilot_stream(req: CopilotRequest, authorization: str | None = Header(default=None)):
+    token = _extract_bearer(authorization)
+    return StreamingResponse(
+        stream_copilot(req.prompt, auth_token=token, admin_id=req.admin_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/ai/generate-event/stream")
+def generate_event_stream(
+    req: GenerateEventRequest, authorization: str | None = Header(default=None)
+):
+    token = _extract_bearer(authorization)
+    augmented_prompt = (
+        f"Create an event in Everato based on this user description: {req.prompt}. "
+        "Call `create_event_in_everato` immediately with complete, valid fields."
+    )
+    return StreamingResponse(
+        stream_copilot(augmented_prompt, auth_token=token, admin_id=req.admin_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/ai/analytics-ask/stream")
+def analytics_ask_stream(
+    req: CopilotRequest, authorization: str | None = Header(default=None)
+):
+    token = _extract_bearer(authorization)
+    augmented_prompt = (
+        f"Answer this organizer analytics question using Everato tools "
+        f"(`get_dashboard_analytics`, `list_events`, `get_dynamic_pricing`): {req.prompt}"
+    )
+    return StreamingResponse(
+        stream_copilot(augmented_prompt, auth_token=token, admin_id=req.admin_id),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/dtg-lucifer/everato/internal/db/repository"
@@ -8,6 +9,11 @@ import (
 	"github.com/dtg-lucifer/everato/pkg"
 	"github.com/jackc/pgx/v5"
 )
+
+// DBBeginner abstracts Begin(ctx) so both *pgx.Conn and *pgxpool.Pool can be passed.
+type DBBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
 
 // GetAllRoles retrieves all available admin roles from the database.
 // This function queries the database for all enum values of the SUPER_USER_ROLE type.
@@ -17,7 +23,7 @@ import (
 //   - repo: Database repository for querying role information
 //   - conn: Database connection for transaction handling
 //   - cfg: Application configuration
-func GetAllRoles(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetAllRoles(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

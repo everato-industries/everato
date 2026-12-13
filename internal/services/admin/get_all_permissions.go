@@ -6,7 +6,6 @@ import (
 	"github.com/dtg-lucifer/everato/internal/db/repository"
 	"github.com/dtg-lucifer/everato/internal/utils"
 	"github.com/dtg-lucifer/everato/pkg"
-	"github.com/jackc/pgx/v5"
 )
 
 // GetAllPermissions retrieves all available admin permissions from the database.
@@ -16,7 +15,7 @@ import (
 //   - wr: HTTP response writer wrapper
 //   - repo: Database repository for querying permission information
 //   - conn: Database connection for transaction handling
-func GetAllPermissions(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetAllPermissions(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

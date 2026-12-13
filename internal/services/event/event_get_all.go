@@ -6,10 +6,9 @@ import (
 
 	"github.com/dtg-lucifer/everato/internal/db/repository"
 	"github.com/dtg-lucifer/everato/internal/utils"
-	"github.com/jackc/pgx/v5"
 )
 
-func GetAllEvents(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetAllEvents(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	query := wr.R.URL.Query()
 
 	limit, offset := "", ""

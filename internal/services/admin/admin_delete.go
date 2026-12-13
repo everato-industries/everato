@@ -8,10 +8,9 @@ import (
 	"github.com/dtg-lucifer/everato/internal/utils"
 	"github.com/dtg-lucifer/everato/pkg"
 	"github.com/gorilla/mux"
-	"github.com/jackc/pgx/v5"
 )
 
-func DeleteAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func DeleteAdmin(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

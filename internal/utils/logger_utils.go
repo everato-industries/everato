@@ -18,6 +18,12 @@ func (rw *ResponseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+func (rw *ResponseWriter) Flush() {
+	if flusher, ok := rw.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
 // getIP extracts the client's IP address
 func GetIP(r *http.Request) string {
 	ip := r.Header.Get("X-Real-IP")

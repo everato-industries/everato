@@ -8,10 +8,9 @@ import (
 	"github.com/dtg-lucifer/everato/internal/utils"
 	"github.com/dtg-lucifer/everato/pkg"
 	"github.com/gorilla/mux"
-	"github.com/jackc/pgx/v5"
 )
 
-func GetAllAdmins(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func GetAllAdmins(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -36,7 +35,7 @@ func GetAllAdmins(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn
 	)
 }
 
-func GetAdminByID(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func GetAdminByID(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -199,7 +198,7 @@ func GetAdminByID(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn
 	)
 }
 
-func GetAdminByUserName(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func GetAdminByUserName(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 
@@ -274,7 +273,7 @@ func GetAdminByUserName(wr *utils.HttpWriter, repo *repository.Queries, conn *pg
 	)
 }
 
-func SearchAdminByQuery(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn, cfg *config.Config) {
+func SearchAdminByQuery(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner, cfg *config.Config) {
 	logger := pkg.NewLogger()
 	defer logger.Close()
 

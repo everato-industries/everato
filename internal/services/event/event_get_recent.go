@@ -4,13 +4,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/dtg-lucifer/everato/internal/db/repository"
 	"github.com/dtg-lucifer/everato/internal/utils"
 )
 
-func GetRecentEvents(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetRecentEvents(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	// Get limit parameter from query (default: 10, max: 50)
 	limitStr := wr.R.URL.Query().Get("limit")
 	limit := int32(10) // default limit

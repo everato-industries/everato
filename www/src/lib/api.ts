@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getAdminUser, getCookie } from "./auth";
 import {
     clearAuthData,
     getAuthToken,
@@ -73,6 +74,11 @@ function isAdminEndpoint(url: string = "", method: string = "get"): boolean {
     const lowerMethod = method.toLowerCase();
     if (lowerUrl.startsWith("/admin")) return true;
     if (lowerUrl.startsWith("/bookings/event") || lowerUrl.startsWith("/bookings/checkin")) return true;
+    if (lowerUrl.includes("/admin-confirm")) return true;
+    if (lowerUrl.includes("/qa/") && lowerUrl.endsWith("/answer")) return true;
+    if (lowerUrl.startsWith("/pulse/events/") && lowerUrl.endsWith("/booths") && lowerMethod === "post") {
+        return true;
+    }
     if (
         lowerUrl.startsWith("/events/") &&
         ["post", "put", "delete"].includes(lowerMethod)
@@ -189,6 +195,9 @@ export const bookingAPI = {
     },
     checkInTicket: (code: string) => {
         return api.post("/bookings/checkin", { code });
+    },
+    adminConfirmBooking: (bookingId: string) => {
+        return api.post(`/bookings/${bookingId}/admin-confirm`);
     },
     checkAvailability: (eventId: string) => {
         return api.get(`/events/${eventId}/availability`);
@@ -395,6 +404,8 @@ export const pulseAPI = {
         }),
     upvoteQuestion: (eventId: string, questionId: string) =>
         api.post(`/pulse/events/${eventId}/qa/${questionId}/upvote`),
+    answerQuestion: (eventId: string, questionId: string) =>
+        api.post(`/pulse/events/${eventId}/qa/${questionId}/answer`),
     getBooths: (eventId: string) => api.get(`/pulse/events/${eventId}/booths`),
     createBooth: (
         eventId: string,
@@ -455,30 +466,110 @@ export const rotatingTicketAPI = {
     ) => api.post("/checkin/offline-sync", { scans }),
 };
 
+function getCopilotAuth() {
+    const token =
+        getCookie("everato_admin_token") ||
+        localStorage.getItem("everato_admin_token") ||
+        localStorage.getItem("token") ||
+        "";
+    const adminId = getAdminUser()?.id || "";
+    return { token, adminId };
+}
+
 export const aiCopilotAPI = {
     copilot: (prompt: string, adminId = "") => {
-        const token = localStorage.getItem("token") || "";
+        const auth = getCopilotAuth();
         return axios.post(
             `${AI_SERVICE_URL}/ai/copilot`,
-            { prompt, admin_id: adminId },
-            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+            { prompt, admin_id: adminId || auth.adminId },
+            { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} }
         );
     },
     generateEvent: (prompt: string, adminId = "") => {
-        const token = localStorage.getItem("token") || "";
+        const auth = getCopilotAuth();
         return axios.post(
             `${AI_SERVICE_URL}/ai/generate-event`,
-            { prompt, admin_id: adminId },
-            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+            { prompt, admin_id: adminId || auth.adminId },
+            { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} }
         );
     },
     analyticsAsk: (prompt: string) => {
-        const token = localStorage.getItem("token") || "";
+        const auth = getCopilotAuth();
         return axios.post(
             `${AI_SERVICE_URL}/ai/analytics-ask`,
-            { prompt },
-            { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+            { prompt, admin_id: auth.adminId },
+            { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} }
         );
+    },
+    stream: async (
+        mode: "copilot" | "generate" | "analytics",
+        prompt: string,
+        handlers: {
+            onStatus?: (msg: string) => void;
+            onToolCall?: (tc: { tool: string; args: Record<string, unknown>; output: string }) => void;
+            onToken?: (text: string) => void;
+            onError?: (err: string) => void;
+            onDone?: () => void;
+        },
+        adminId = ""
+    ) => {
+        const auth = getCopilotAuth();
+        const path =
+            mode === "generate"
+                ? "/ai/generate-event/stream"
+                : mode === "analytics"
+                ? "/ai/analytics-ask/stream"
+                : "/ai/copilot/stream";
+
+        const res = await fetch(`${AI_SERVICE_URL}${path}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}),
+            },
+            body: JSON.stringify({ prompt, admin_id: adminId || auth.adminId }),
+        });
+
+        if (!res.ok || !res.body) {
+            throw new Error(`AI service error (${res.status})`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const frames = buffer.split("\n\n");
+            buffer = frames.pop() || "";
+
+            for (const frame of frames) {
+                const lines = frame.split("\n");
+                let eventName = "message";
+                let dataStr = "";
+                for (const line of lines) {
+                    if (line.startsWith("event:")) {
+                        eventName = line.slice(6).trim();
+                    } else if (line.startsWith("data:")) {
+                        dataStr += line.slice(5).trim();
+                    }
+                }
+                if (!dataStr) continue;
+                try {
+                    const payload = JSON.parse(dataStr);
+                    if (eventName === "status") handlers.onStatus?.(payload.message || "");
+                    else if (eventName === "tool_call") handlers.onToolCall?.(payload);
+                    else if (eventName === "token") handlers.onToken?.(payload.text || "");
+                    else if (eventName === "error") handlers.onError?.(payload.detail || "AI error");
+                    else if (eventName === "done") handlers.onDone?.();
+                } catch {
+                    // ignore malformed SSE chunk
+                }
+            }
+        }
     },
 };
 

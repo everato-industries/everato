@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import Layout from "../components/layout";
 import { bookingAPI, type CreateBookingRequest, eventAPI } from "../lib/api";
 import { useAuth } from "../hooks/useAuth";
@@ -145,7 +146,8 @@ function BookingSummary({
 
             <div className="flex gap-3">
                 <button type="button" onClick={onBack} className="btn-secondary flex-1">
-                    ← Back
+                    <ArrowLeft className="w-4 h-4 inline mr-1" />
+                    Back
                 </button>
                 <button
                     type="button"
@@ -393,7 +395,8 @@ export default function BookingPage() {
                                 onClick={() => setStep(2)}
                                 className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                Continue →
+                                Continue
+                                <ArrowRight className="w-4 h-4 inline ml-1" />
                             </button>
                         </div>
                     </>

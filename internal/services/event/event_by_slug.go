@@ -20,7 +20,7 @@ import (
 //   - If found, responds with the event data and HTTP 200 status
 //   - If not found, responds with HTTP 404 status and an error message
 //   - If any other error occurs, responds with HTTP 500 status and an error message
-func GetEventBySlug(wr *utils.HttpWriter, repo *repository.Queries, conn *pgx.Conn) {
+func GetEventBySlug(wr *utils.HttpWriter, repo *repository.Queries, conn DBBeginner) {
 	slug := utils.GetParam(wr.R, "slug")
 
 	if slug == "" {

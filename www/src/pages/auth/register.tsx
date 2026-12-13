@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Check } from "lucide-react";
 import axios from "axios";
 import Layout from "../../components/layout";
 import { useAuth } from "../../hooks/useAuth";
@@ -108,7 +109,7 @@ export default function RegisterPage() {
                 <div className="flex justify-center items-center bg-gradient-to-br from-[#faf8f5] via-[#f3efea] to-[#efeae2] px-4 min-h-screen">
                     <div className="w-full max-w-md text-center card p-8">
                         <div className="flex justify-center items-center bg-emerald-100 mx-auto mb-4 rounded-full w-14 h-14 text-emerald-600 text-2xl">
-                            ✓
+                            <Check className="w-7 h-7" />
                         </div>
                         <h2 className="mb-2 font-bold text-stone-900 text-2xl">
                             Account Created!
