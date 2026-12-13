@@ -293,14 +293,8 @@ glowOpacity: 0.14
 
 </div>
 <div class="gap-3 grid grid-cols-2 col-span-7" v-motion :initial="{ opacity: 0, scale: 0.96 }" :enter="{ opacity: 1, scale: 1, transition: { duration: 500 } }">
-  <div class="shot-frame">
-    <img src="/screenshots/user_passes.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-75 px-2 py-1 font-mono text-[10px]">Attendee Wallet · HMAC QR Passes</div>
-  </div>
-  <div class="shot-frame">
-    <img src="/screenshots/admin_checkin.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-75 px-2 py-1 font-mono text-[10px]">Gate Check-In · Camera &amp; Manual</div>
-  </div>
+  <ZoomShot src="/screenshots/user_passes.png" caption="Attendee Wallet · HMAC QR Passes" imgClass="w-full h-56 object-cover object-top" />
+  <ZoomShot src="/screenshots/admin_checkin.png" caption="Gate Check-In · Camera & Manual" imgClass="w-full h-56 object-cover object-top" />
 </div>
 </div>
 
@@ -328,9 +322,8 @@ glowOpacity: 0.14
 
 </div>
 <div class="col-span-7" v-motion :initial="{ opacity: 0, x: 24 }" :enter="{ opacity: 1, x: 0, transition: { duration: 550 } }">
-  <div class="shot-frame animate-subtle-float">
-    <img src="/screenshots/admin_ai_copilot.png" class="w-full max-h-[340px] object-cover object-top" />
-    <div class="opacity-75 px-3 py-1.5 font-mono text-[10px]">Host Console · AI Event Copilot (06)</div>
+  <div class="animate-subtle-float">
+    <ZoomShot src="/screenshots/admin_ai_copilot.png" caption="Host Console · AI Event Copilot (06)" imgClass="w-full max-h-[340px] object-cover object-top" />
   </div>
 </div>
 </div>
@@ -345,13 +338,11 @@ glowOpacity: 0.14
 
 <div class="items-center gap-6 grid grid-cols-12 mt-2">
 <div class="gap-3 grid grid-cols-2 col-span-8">
-  <div class="shot-frame" v-motion :initial="{ opacity: 0, y: 16 }" :enter="{ opacity: 1, y: 0, transition: { duration: 500 } }">
-    <img src="/screenshots/live_pulse_qa.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-75 px-2 py-1 font-mono text-[10px]">Attendee Live Hub · Q&amp;A, Surge &amp; Booths</div>
+  <div v-motion :initial="{ opacity: 0, y: 16 }" :enter="{ opacity: 1, y: 0, transition: { duration: 500 } }">
+    <ZoomShot src="/screenshots/live_pulse_qa.png" caption="Attendee Live Hub · Q&A, Surge & Booths" imgClass="w-full h-56 object-cover object-top" />
   </div>
-  <div class="shot-frame" v-motion :initial="{ opacity: 0, y: 16 }" :enter="{ opacity: 1, y: 0, transition: { duration: 500, delay: 150 } }">
-    <img src="/screenshots/admin_live_pulse.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-75 px-2 py-1 font-mono text-[10px]">Admin Console · Q&amp;A Moderation &amp; Booths</div>
+  <div v-motion :initial="{ opacity: 0, y: 16 }" :enter="{ opacity: 1, y: 0, transition: { duration: 500, delay: 150 } }">
+    <ZoomShot src="/screenshots/admin_live_pulse.png" caption="Admin Console · Q&A Moderation & Booths" imgClass="w-full h-56 object-cover object-top" />
   </div>
 </div>
 <div class="space-y-2.5 col-span-4 text-xs">
@@ -377,13 +368,11 @@ glowOpacity: 0.14
 # Multi-Step Event Builder & Host Console
 
 <div class="gap-4 grid grid-cols-2 mt-3">
-  <div class="shot-frame" v-click>
-    <img src="/screenshots/create_event.png" class="w-full h-64 object-cover object-top" />
-    <div class="opacity-80 px-3 py-1.5 font-mono text-[11px]">4-Step Guided Event Builder · Basics, Schedule, Tickets, Review</div>
+  <div v-click>
+    <ZoomShot src="/screenshots/create_event.png" caption="4-Step Guided Event Builder · Basics, Schedule, Tickets, Review" imgClass="w-full h-64 object-cover object-top" />
   </div>
-  <div class="shot-frame" v-click>
-    <img src="/screenshots/admin_dashboard.png" class="w-full h-64 object-cover object-top" />
-    <div class="opacity-80 px-3 py-1.5 font-mono text-[11px]">Host Command Center · Analytics, Box Office, RBAC &amp; Operations</div>
+  <div v-click>
+    <ZoomShot src="/screenshots/admin_dashboard.png" caption="Host Command Center · Analytics, Box Office, RBAC & Operations" imgClass="w-full h-64 object-cover object-top" />
   </div>
 </div>
 
@@ -400,17 +389,14 @@ glowOpacity: 0.14
 # Public Discovery & Certificate Verification
 
 <div class="gap-4 grid grid-cols-3 mt-4">
-  <div class="shot-frame" v-click>
-    <img src="/screenshots/home.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-80 px-2.5 py-1.5 font-mono text-[10px]">Public Discovery Home</div>
+  <div v-click>
+    <ZoomShot src="/screenshots/home.png" caption="Public Discovery Home" imgClass="w-full h-56 object-cover object-top" />
   </div>
-  <div class="shot-frame" v-click>
-    <img src="/screenshots/event_detail.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-80 px-2.5 py-1.5 font-mono text-[10px]">Event Detail &amp; Live Hub Access</div>
+  <div v-click>
+    <ZoomShot src="/screenshots/event_detail.png" caption="Event Detail & Live Hub Access" imgClass="w-full h-56 object-cover object-top" />
   </div>
-  <div class="shot-frame" v-click>
-    <img src="/screenshots/verify_cert.png" class="w-full h-56 object-cover object-top" />
-    <div class="opacity-80 px-2.5 py-1.5 font-mono text-[10px]">HMAC Certificate Verifier (/verify)</div>
+  <div v-click>
+    <ZoomShot src="/screenshots/verify_cert.png" caption="HMAC Certificate Verifier (/verify)" imgClass="w-full h-56 object-cover object-top" />
   </div>
 </div>
 
